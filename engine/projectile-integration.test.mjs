@@ -21,7 +21,7 @@ const load=(active,supports=[])=>{
 };
 
 test('projectile data is localized, unique and has an explicit playable mapping for every indexed gem',()=>{
- assert.equal(researchIndex.length,activeGems.length+supportGems.length);
+ assert.equal(researchIndex.filter(g=>!g.utility).length,activeGems.length+supportGems.length);
  assert.equal(catalog.length,gemById.size);
  assert.ok(researchIndex.every(g=>/[\u4e00-\u9fff]/.test(g.zh)));
  assert.ok(catalog.every(g=>g.description&&researchIndex.some(r=>r.key===g.sourceKey&&r.playable)));

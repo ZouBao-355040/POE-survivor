@@ -1,6 +1,6 @@
 import {skillDotRate} from './dot.mjs?v=0.5.34';
 import {poisonApplication} from './poison.mjs?v=0.5.29';
-import {recordFlaskHit} from './flasks.mjs?v=0.5.24';
+import {recordFlaskHit} from './flasks.mjs?v=0.5.35';
 import {bleedApplication} from './bleed.mjs?v=0.5.21';
 import {recoverOnAttackHit} from './combat-recovery.mjs?v=0.5.18';
 import {addHitLeech} from './player-leech.mjs?v=0.5.18';
@@ -87,6 +87,14 @@ export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(cru
   let chosen=inventory?(linked?.active??basicBowAttack):active;
   const ctx={conditions:{fullLife:player.life>=player.maximumLife*(player.rules?.fullLifeThreshold??1)},maximumLife:player.maximumLife,maximumMana:player.maximumMana,maximumEnergyShield:player.maximumEnergyShield};
   let skillSupports=inventory?(linked?.supports??[]):supports;
+  if(chosen.warcry==='endurance'){
+   if(player.gearActive&&(player.strength??0)<chosen.strengthRequirement)return null;
+   const payment=paySkillCost(player,chosen.cost);
+   if(!payment.paid)return null;
+   const power=enemies.filter(e=>e.life>0&&distance(player,e)<=6).reduce((n,e)=>n+(e.boss||e.rarity==='unique'?20:e.rarity==='rare'?10:e.rarity==='magic'?2:1),0);
+   if(power>=5)charges.gain('endurance',time,Math.floor(power/5));
+   return {player:{...payment.state,warcryUntil:time+2.5,warcryRegen:Math.min(5,Math.floor(power/5))*.02},projectiles:[],skill:chosen.id,cooldown:8};
+  }
   if(chosen.pactActive){
    const base=chosen.pactActive,boost=chosen.pact==='beidat',n=(chosen.level??1)-1;
    const baseSpellDamage=Object.fromEntries(Object.entries(base.baseSpellDamage).map(([k,v])=>[k,v.map(x=>x*(1+.13*n)*1.16)]));
@@ -98,8 +106,26 @@ export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(cru
    if(cast?.manual)return null;
    chosen=chosen.fallbackActive??basicBowAttack;
   }
-  const weaponType=inventory?trainingWeaponFor(chosen):'Bow';
-  const equipped=inventory?weaponStats(trainingWeapons[weaponType]):weapon;
+  let weaponType=inventory?trainingWeaponFor(chosen):'Bow';
+  let equipped=inventory?weaponStats(trainingWeapons[weaponType]):weapon;
+  if(player.gearActive){
+   const current=player.weaponFamily;
+   const shieldSkill=chosen.weaponTypes?.includes('Shield')&&player.shieldEquipped;
+   if(chosen.tags.includes('attack')&&chosen!==basicBowAttack&&chosen.weaponTypes?.length&&!chosen.weaponTypes.includes(current)&&!shieldSkill)
+     return null;
+   weaponType=shieldSkill?'Shield':current;
+   equipped=weaponStats(shieldSkill?trainingWeapons.Shield:player.weaponBase??trainingWeapons[current]??trainingWeapons.Unarmed);
+   if(chosen===basicBowAttack&&weaponType!=='Bow'&&weaponType!=='Wand'){
+    if(distance(player,target)>2.2)return null;
+    chosen={...basicBowAttack,melee:true,noMeleeProjectile:true,tags:['attack','melee']};
+   }
+   const bonus=chosen.tags.includes('spell')&&!chosen.tags.includes('attack')?player.addedSpell:player.addedAttack;
+   const baseAddedDamage={...chosen.baseAddedDamage};
+   for(const [key,[min,max]] of Object.entries(bonus??{}))if(min||max){
+    const [a,b]=baseAddedDamage[key]??[0,0];baseAddedDamage[key]=[a+min,b+max];
+   }
+   chosen={...chosen,baseAddedDamage};
+  }
   const attackContext=chosen.tags.includes('attack')?{...ctx,tags:[weaponType.toLowerCase().replaceAll(' ','-')]}:ctx;
   let skill=compileAttack(chosen,equipped,skillSupports,modifiers,random,attackContext);
   const ballista=skill.deploy==='totem'&&skill.source==='attack'&&skill.context.tags.includes('bow');
@@ -216,7 +242,7 @@ export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(cru
     env.hit(target,{...template,secondary:true,hitKind:'melee',skill:skillDamage(skill,1.18)},payment.state);
     if(chosen.fromTarget)source={...player,x:target.x+template.dx*.46,y:target.y+template.dy*.46};
    }
-   projectiles=mk(source,target,enemies);
+   projectiles=chosen.noMeleeProjectile?[]:mk(source,target,enemies);
    for(let i=0;i<skill.echo;i++){
     const repeat=mk(source,target,enemies);
     projectiles.push(...repeat.map(p=>({...p,delay:(p.delay??0)+cooldown*(i+1)/(1+skill.echo),skill:skillDamage(p.skill,i===skill.echo-1?skill.echoLast:1)})));

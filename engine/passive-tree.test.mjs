@@ -2,7 +2,7 @@ import {gemById} from './projectile-catalog.mjs';
 import {parsePassiveLine} from './passive-effects.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {allocate,nodes,points,starts,tracePath,treeStatus} from './passive-tree.mjs';
+import {allocate,nodes,points,starts,tracePath,treeStatus,selectedPassives} from './passive-tree.mjs';
 import {ModifierStore} from './modifiers.mjs';
 import {applyLoadout} from './player-loadout.mjs';
 import {newTownServices} from './town-services.mjs';
@@ -18,7 +18,7 @@ import {stepWorld} from './game-loop.mjs';
 const all=[...nodes.values()];
 const initial={passiveClass:'Ranger',passivePoints:100};
 const walk=(p,id)=>{
- const path=tracePath(p,id);
+ const path=tracePath(p,id,{preview:false});
  assert.ok(path.length>=2,'no implemented route to '+id);
  return path.slice(1,-1).reduce((state,node)=>allocate(state,node),p);
 };
@@ -49,10 +49,10 @@ test('all 2,321 canonical shared-tree nodes are present, linked, and every class
   for(const n of all.filter(n=>n.key))assert.ok(tracePath(p,n.id).length>0,klass+' '+n.name);
  }
  assert.throws(()=>allocate(initial,starts.Witch),/其他職業/);
- assert.throws(()=>allocate(initial,23540),/尚未完整接入/);
+ assert.throws(()=>allocate(initial,23540),/需要連接/);
 });
 test('masteries consume one point, require same-cluster notable, and a repeated effect is forbidden',()=>{
- const masteries=all.filter(n=>n.original==='Life Mastery'&&tracePath(initial,n.id).length);
+ const masteries=all.filter(n=>n.original==='Life Mastery'&&tracePath(initial,n.id,{preview:false}).length);
  assert.ok(masteries.length>=2);
  const first=masteries[0],second=masteries[1];
  assert.throws(()=>allocate(initial,first.id,47642),/重要天賦/);
@@ -196,4 +196,37 @@ test('live attack cadence uses real weapon type and the Life Mastery full-life t
  assert.equal(cast('burning-arrow',player.maximumLife*.92).cooldown,bow);
  assert.ok(cast('burning-arrow',player.maximumLife*.92,.9).cooldown<bow);
  assert.equal(cast('burning-arrow',player.maximumLife*.89,.9).cooldown,bow);
+});
+
+test('unfinished nodes can be paid for as connectors but never grant even partially parsed effects',()=>{
+ const key=nodes.get(23540), path=tracePath(initial,key.id);
+ assert.ok(path.length>1,'unset keystone should have a route');
+ const before=path.slice(1,-1).reduce((p,id)=>allocate(p,id),initial);
+ assert.equal(treeStatus(before).availability(key.id).hasEffects,false);
+ const after=allocate(before,key.id);
+ assert.equal(points(after).spent,points(before).spent+1);
+ assert.deepEqual(selectedPassives(after),selectedPassives(before));
+ assert.equal(treeStatus(after).availability(key.id).hasEffects,false);
+ const partial=all.find(n=>!n.implemented&&n.mods.length&&['small','notable'].includes(n.kind)&&tracePath(initial,n.id).length>1);
+ assert.ok(partial);
+ const p=tracePath(initial,partial.id).slice(1,-1).reduce((state,id)=>allocate(state,id),initial);
+ assert.deepEqual(selectedPassives(allocate(p,partial.id)),selectedPassives(p));
+ const spanning=all.find(n=>tracePath(initial,n.id).slice(1,-1).some(id=>!nodes.get(id).implemented));
+ assert.ok(spanning);
+ const full=tracePath(initial,spanning.id);
+ const through=full.slice(1,-1).reduce((state,id)=>allocate(state,id),initial);
+ assert.equal(treeStatus(through).availability(spanning.id).state,'available');
+});
+test('unimplemented mastery choices still consume a point, obey cluster rules, and grant no effects',()=>{
+ const node=all.find(n=>n.kind==='mastery'&&n.options.some(o=>!o.available)&&tracePath(initial,n.id).length>1);
+ assert.ok(node);
+ const option=node.options.find(o=>!o.available);
+ assert.throws(()=>allocate(initial,node.id,option.id),/重要天賦/);
+ const before=tracePath(initial,node.id).slice(1,-1).reduce((p,id)=>allocate(p,id),initial);
+ assert.throws(()=>allocate(before,node.id,-1),/找不到此專精/);
+ assert.equal(treeStatus(before).availability(node.id,option.id).hasEffects,false);
+ const after=allocate(before,node.id,option.id);
+ assert.equal(after.masteries[node.id],option.id);
+ assert.equal(points(after).spent,points(before).spent+1);
+ assert.deepEqual(selectedPassives(after),selectedPassives(before));
 });

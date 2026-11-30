@@ -1,6 +1,8 @@
-import {starterFlasks} from './flasks.mjs?v=0.5.24';
-import {actOne} from './act-one.mjs';
-import {stepWorld} from './game-loop.mjs?v=0.5.34';
+import {newSpikeTrial,settleSpikes,trialLength} from './ascendancy-trial.mjs';
+import {regionalEnemy,openingLevel} from './monster-level.mjs';
+import {starterFlasks} from './flasks.mjs?v=0.5.35';
+import {actOne,sideAt} from './act-one.mjs';
+import {stepWorld} from './game-loop.mjs?v=0.5.35';
 
 export const places=Object.freeze({beach:'絕望岩灘',town:'獅眼守望',trial:'暮光海灘',practice:'試射場'});
 export const gate={x:30,y:0};
@@ -18,7 +20,7 @@ export function openingBeach(){
   shoreEnemy('shore-4',18,-1.5,14),shoreEnemy('shore-5',21,2,14),
   shoreEnemy(hillockId,26,0,88,{boss:true,name:'西拉克',speed:1.38,range:1.15,physical:10,attacksPerSecond:.54,
    radius:.68,experienceReward:16,goldReward:0,flaskChargeReward:11,attackCooldown:.7})
- ];
+ ].map(enemy=>regionalEnemy(enemy,openingLevel,{boss:enemy.boss,tutorial:true}));
 }
 // Keep defeated enemies defeated: retry cannot duplicate tutorial rewards or reopen Hillock's fight.
 function clearTransientRecovery(player={}){
@@ -47,7 +49,7 @@ export function stepBeach(state,dt,options){
   gold+=(goldDrops??[]).reduce((sum,d)=>sum+d.amount,0);goldDrops=[];
  }
  // Keep tutorial XP earned so the town is not a progression reset.
- const beachXP=(state.beachXP??0)+next.events.filter(e=>e.type==='kill').reduce((sum,e)=>sum+(e.experience??0),0);
+ const beachXP=(state.beachXP??0)+next.events.filter(e=>e.type==='kill').reduce((sum,e)=>sum+(e.characterExperience??e.experience??0),0);
  return {...next,player:{...next.player,x,y},gold,goldDrops,gateOpen:!!(state.gateOpen||opened),beachXP};
 }
 
@@ -65,7 +67,7 @@ export function beginTrial(state,rules=coastRules,mapMods){
  if(!Number.isSafeInteger(maxActive)||maxActive<1||!Number.isSafeInteger(refillAt)||refillAt<0||refillAt>=maxActive)
   throw new RangeError('Active ceiling must exceed the non-negative refill line');
  return {...state,zone:'trial',time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
-  paused:false,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
+  paused:false,lootChests:[],openedChests:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
   player:{...clearTransientRecovery(state.player),x:0,y:0},encounter:{...budget,generated:0,arrivals:0,
    duration:rules.duration,maxActive,refillAt,phase:'waves',bossReason:null,heldEnemy:null,
    stageId:rules.id??'coast',stageName:rules.name??'暮光海灘',theme:rules.theme??'coast',
@@ -144,9 +146,83 @@ function finishStage(next){
   encounter:{...encounter,phase:waiting?'glyphs':'cleared',heldEnemy:null},
   events:[...next.events,{type:waiting?'glyphs-needed':'trial-cleared'}]};
 }
+// Exploration is chosen at the browser entry; the old wave mode remains available to
+// existing balance simulations for comparison. No combat formulas are changed.
+export function beginExploration(state,rules=coastRules,mapMods){
+ const next=beginTrial(state,rules,mapMods),e=next.encounter;
+ const endX=rules.ascendancy?trialLength:14+e.groups*4.1,margin=rules.width??(e.theme==='cave'?8:9);
+ const bends={coast:[0,2,1,-1,0],'mud-flats':[0,-3,-1,2,0],passage:[0,-3,2,-2,0],ledge:[0,1.5,-1,-2,0],
+  climb:[0,-2,-1,2,0],'lower-prison':[0,2,-2,2,0],'upper-prison':[0,-2,0,-2,0],
+  'prisoners-gate':[0,-3,-3,1,0],'ship-graveyard':[0,1,2,-2,0],'cavern-wrath':[0,3,1,-3,0],
+  'cavern-anger':[0,-1,-2,-1,0],tidal:[0,3,4,1,0],fetid:[0,-2,-1,2,0],depths:[0,2,-2,2,0],
+  'graveyard-cave':[0,3,2,-2,0]};
+ const flow=bends[e.stageId]??[0,0,0,0,0];
+ const lanes=[-2.7,2.8,-1.7,1.5],branch=sideAt(rules.id);
+
+ const packs=Array.from({length:e.groups},(_,group)=>{
+  const x=8+group*4.1,y=flow[Math.min(flow.length-1,Math.floor(group/e.groups*flow.length))]+lanes[(group+e.rank)%lanes.length];
+
+  return {x,y,enemies:Array.from({length:e.perGroup},(_,i)=>{
+   const band=group,angle=i*2.399963,r=i===0?0:1+Math.floor((i-1)/6);
+   return regionalEnemy(routeNormal(e,e.stageId+'-'+(group*e.perGroup+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
+  })};
+ });
+ return {...next,encounter:{...e,mode:'exploration',phase:'explore',packs,endX,areaLevel:rules.areaLevel??null,waypoint:rules.waypoint?{x:4,y:2.5}:null,
+  bossPosition:{x:endX-2,y:0},exit:{x:endX+2,y:0},bossDefeated:false,margin,
+  branch:branch?{id:branch.id,name:branch.name,x:Math.round(endX*.52),y:-margin+1.6}:null,
+  ascendancy:rules.ascendancy?newSpikeTrial():null,requiresBoss:!!e.boss&&rules.requireBoss!==false,parent:rules.parent??null,fullClear:!!rules.fullClear,questItem:rules.questItem?{...rules.questItem,x:endX-5,y:4,taken:false}:null,
+  fairgravesAvailable:rules.id==='ship-graveyard'&&!!state.quests?.flags?.includes('allflame'),
+  fairgravesSeen:false,fairgravesPosition:rules.id==='ship-graveyard'?{x:endX-8,y:-4}:null,
+  glyphs:e.glyphs.map((g,i)=>({...g,x:8+i*(endX-14)/2,y:i===1?-6:5}))}};
+}
+function stepExploration(state,dt,options){
+ const e=state.encounter,player=state.player,near=(target,range)=>Math.hypot(player.x-target.x,player.y-target.y)<=range;
+ const waking=e.packs.filter(pack=>near(pack,5.6)),waiting=e.packs.filter(pack=>!near(pack,5.6));
+ const arrivals=waking.flatMap(pack=>pack.enemies.map(enemy=>({...enemy,packHome:{x:enemy.x,y:enemy.y}})));
+ const fairgravesStarts=e.fairgravesAvailable&&!e.fairgravesSeen&&near(e.fairgravesPosition,5);
+ if(fairgravesStarts){
+  const {x,y}=e.fairgravesPosition;
+  arrivals.push(regionalEnemy(shoreEnemy('fairgraves',x,y,3700,{boss:true,name:'費爾船長',speed:1.78,range:1.6,physical:19,attacksPerSecond:.64,experienceReward:25,radius:.8}),e.areaLevel,{boss:true}));
+ }
+ const bossStarts=!!(e.boss&&!e.bossDefeated&&e.phase!=='boss'&&near(e.bossPosition,7));
+ if(bossStarts){
+  const {x,y}=e.bossPosition;
+  arrivals.push(regionalEnemy(createStageBoss({x:x-8,y},e),e.areaLevel,{boss:true}));
+ }
+ let next=collectGlyphs(stepWorld({...state,enemies:[...state.enemies,...arrivals],
+  encounter:{...e,packs:waiting,generated:e.generated+waking.reduce((n,p)=>n+p.enemies.length,0),
+   phase:bossStarts?'boss':e.phase,bossReason:bossStarts?'approach':e.bossReason,fairgravesSeen:e.fairgravesSeen||fairgravesStarts}},
+  dt,{...options,...(e.ascendancy?.lockedUntil>state.time?{direction:{x:0,y:0}}:null),enemyStats:null}));
+ next.player={...next.player,x:Math.max(-3,Math.min(e.endX+4,next.player.x)),y:Math.max(-e.margin,Math.min(e.margin,next.player.y))};
+ if(e.ascendancy)return settleSpikes(next);
+ if(next.dead)return next;
+ if(bossStarts)next.events.push({type:'boss-arrives',reason:'approach',name:e.boss.name});
+ if(next.events.some(event=>event.type==='kill'&&event.target===coastBossId)){
+  next.encounter={...next.encounter,bossDefeated:true,phase:'explore'};
+  next.events.push({type:'map-boss-defeated'});
+ }else if(next.encounter.phase==='boss'&&e.boss?.phaseTwo){
+  const boss=next.enemies.find(x=>x.boss&&!x.enraged&&x.life<=x.maximumLife/2);
+  if(boss){
+   next.enemies=next.enemies.map(x=>x===boss?{...x,enraged:true,
+    fireCast:{...x.fireCast,radius:x.fireCast.radius*1.25,windup:x.fireCast.windup*.8},
+    attack:{...x.attack,attacksPerSecond:x.attack.attacksPerSecond*1.3}}:x);
+   next.events.push({type:'boss-phase',name:boss.name});
+  }
+ }
+ const item=next.encounter.questItem;
+ if(item&&!item.taken&&Math.hypot(next.player.x-item.x,next.player.y-item.y)<=1.45){
+  next.encounter={...next.encounter,questItem:{...item,taken:true}};
+  next.events.push({type:'quest-item',id:item.id,label:item.label});
+ }
+ const cleaned=!e.fullClear||(next.encounter.packs.length===0&&next.enemies.length===0);
+ if(cleaned&&(!item||next.encounter.questItem.taken)&&(!e.requiresBoss||next.encounter.bossDefeated)&&next.encounter.glyphs.every(g=>g.taken)&&
+  Math.hypot(next.player.x-e.exit.x,next.player.y-e.exit.y)<=1.5)return finishStage(next);
+ return next;
+}
 export function stepTrial(state,dt,options={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('Trial step must be between 0 and 50ms');
  if(state.zone!=='trial'||state.paused||state.dead||state.progression?.pendingChoices>0||state.encounter?.phase==='cleared')return {...state,events:[]};
+ if(state.encounter?.mode==='exploration')return stepExploration(state,dt,options);
  const random=options.random??Math.random;
  // Load the starting monsters immediately, then check the threshold again after combat.
  const input=state.encounter.phase==='waves'&&state.time<state.encounter.duration&&state.encounter.generated===0

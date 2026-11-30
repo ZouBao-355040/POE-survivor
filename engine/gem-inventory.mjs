@@ -1,4 +1,4 @@
-import {SocketBoard} from './sockets.mjs?v=0.5.4';
+import {SocketBoard} from './sockets.mjs?v=0.5.35';
 import {effectiveSupports} from './skill.mjs?v=0.5.14';
 import {gemProgress,withGemLevel} from './gem-growth.mjs';
 import {chooseReward} from './rewards.mjs';
@@ -32,9 +32,9 @@ export class GemInventory{
  linked(id){const {active,supports}=this.board.linked(id);return {active:withGemLevel(active),supports:supports.map(withGemLevel)};}
  current(){this.validateSelection();return this.selected?this.linked(this.selected):null;}
  castPlan(){this.validateSelection();return {auto:[...this.automatic].map(id=>this.linked(id)),manual:this.manual?this.linked(this.manual):null};}
- grantExperience(amount,characterLevel){
+ grantExperience(amount,characterLevel,{selectedOnly=false,skillIds}={}){
   this.validateSelection();
-  const ids=this.automatic.size||this.manual?[...this.automatic,...(this.manual?[this.manual]:[])]:this.selected?[this.selected]:[];
+  const ids=skillIds??(!selectedOnly&&(this.automatic.size||this.manual)?[...this.automatic,...(this.manual?[this.manual]:[])]:this.selected?[this.selected]:[]);
   const eligible=new Map();
   for(const id of ids){
    const {active,supports}=this.board.linked(id);

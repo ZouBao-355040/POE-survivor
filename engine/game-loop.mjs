@@ -1,10 +1,13 @@
+import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
+import {chargeEffects} from './charges.mjs';
+import {characterExperience} from './monster-level.mjs';
 import {tickLifeRecharge,interruptLifeRecharge} from './life-recharge.mjs?v=0.5.22';
 import {integrateBleed} from './bleed.mjs?v=0.5.21';
 import {aimEnemyArrow,launchEnemyArrow,moveEnemyArrows,enemyArrowLimit} from './enemy-arrows.mjs?v=0.5.16';
 import {damageProxy,queueHitRecoup,recoverOnKill,tickHitRecoup} from './combat-recovery.mjs?v=0.5.18';
 import {advancePlayerLeech} from './player-leech.mjs?v=0.5.18';
 import {collectGold} from './gem-shop.mjs';
-import {advanceFlaskRecovery,autoFlasks} from './flasks.mjs?v=0.5.24';
+import {advanceFlaskRecovery,autoFlasks} from './flasks.mjs?v=0.5.35';
 import {distance,moveToward,nearestEnemy,spawnEnemy} from './world.mjs';
 import {stepProjectiles} from './projectile.mjs?v=0.5.7';
 import {igniteIntervals} from './ignite.mjs?v=0.5.27';
@@ -14,7 +17,7 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead||state.progression?.pendingChoices>0)return {...state,events:[]};
  let flasks=state.flasks;
@@ -25,12 +28,14 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   momentum?.move();
   const totems=player.movePerTotem?(state.fields??[]).filter(f=>f.deploy==='totem'&&f.totemGroup&&f.until>time+1e-9).length:0;
   const stepSpeed=player.speed+(player.moveBase??player.speed)*(player.movePerTotem??0)*totems;
-  const speed=stepSpeed*(1+(momentum?.movementSpeed(time)??0));
+  const speed=stepSpeed*(1+(momentum?.movementSpeed(time)??0)+beltMovementSpeed(player,flasks));
   onMove?.(stepSpeed*dt);player.x+=direction.x/length*speed*dt;player.y+=direction.y/length*speed*dt;
  }
  if(enemyStats&&spawnInterval>0)while(nextSpawn<=time){enemies.push(spawnEnemy('enemy-'+nextId++,player,random()*Math.PI*2,spawnRadius,enemyStats));nextSpawn+=spawnInterval;}
  if(Number.isFinite(player.maximumMana))player.mana=Math.min(player.maximumMana-(player.reservedMana??0),(player.mana??0)+manaRegen*dt);
- if(Number.isFinite(player.maximumLife)&&player.life>0&&player.lifeRegen>0)player.life=recover(player,'life',player.lifeRegen*dt).life;
+ const warcryRegen=player.warcryUntil>time?player.maximumLife*(player.warcryRegen??0)*Math.min(dt,player.warcryUntil-time):0;
+ const regenerated=(player.lifeRegen??0)*dt+warcryRegen;
+ if(Number.isFinite(player.maximumLife)&&player.life>0&&regenerated>0)player.life=recover(player,'life',regenerated).life;
  player=tickLifeRecharge(player,time,dt);
  if(player.maximumEnergyShield>0){
   const previous=Math.min(player.maximumEnergyShield,player.energyShield??0);
@@ -52,8 +57,10 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  enemies=enemies.map(e=>{
   let target=e;
   const speed=e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*((e.chilledUntil>time||e.ensnaredUntil>time)?.7:1);
-  const stop=e.attackRange??.5;
-  const movingUntil=time+(speed>0?Math.min(dt,Math.max(0,distance(e,player)-stop)/speed):0);
+  const retreating=!!(e.packHome&&distance(e.packHome,player)>11);
+  const destination=retreating?e.packHome:player;
+  const stop=retreating?.35:e.attackRange??.5;
+  const movingUntil=time+(speed>0?Math.min(dt,Math.max(0,distance(e,destination)-stop)/speed):0);
   const defence=e.exposureUntil>time?{...e.defence,resistances:{...e.defence?.resistances,...Object.fromEntries((e.exposed??[]).map(type=>[type,(e.defence?.resistances?.[type]??0)-.25]))}}:e.defence;
   for(const i of igniteIntervals(e.ignites??[],time,time+dt)){
    if(target.life<=0)break;
@@ -68,7 +75,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   }
   if(e.life>0&&target.life<=0){target.killCredit='player-dot';player=recoverOnKill(player);}
   target={...target,dots:(e.dots??[]).filter(i=>i.end>time+dt),ignites:(e.ignites??[]).filter(i=>i.end>time+dt)};
-  return target.life>0?moveToward(target,player,speed,dt,stop):target;
+  return target.life>0?{...moveToward(target,destination,speed,dt,stop),retreating}:target;
  });
  const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id});};
  const env={player,enemies,hit,time:time+dt};
@@ -92,11 +99,16 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  let enemyArrows=state.enemyArrows??[];
  if(enemyModifiers){
   const rollHit=(attacker,skill)=>{
-   const result=resolveAttackImpact({attacker,target:player,skill,modifiers:enemyModifiers,combatTime:time+dt,
+   const end=chargeEffects(charges?.snapshot(time+dt));
+   const def=player.defence??{};
+   const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,
+    additionalPhysicalReduction:(def.additionalPhysicalReduction??0)+end.additionalPhysicalReduction,
+    additionalElementalReduction:(def.additionalElementalReduction??0)+end.additionalElementalReduction}},skill,modifiers:enemyModifiers,combatTime:time+dt,
     rolls:{critical:random(),confirmation:random(),block:random(),ignite:random(),...(skill.source==='spell'&&(player.defence?.suppressionChance>0||player.defence?.spellDodge>0)?{suppress:random(),suppressRetry:random()}:{})}});
    if(result.rechargeInterrupted&&!(player.rules?.wickedWard&&player.shieldCharging&&time+dt-player.shieldRechargeStarted<4)){
     result.target.shieldInterruptedAt=time+dt;result.target.shieldCharging=false;
    }
+   result.target.defence=def;
    const affected=interruptLifeRecharge(player,result.target,time+dt);
    player=recordDivineShieldHit(consumeGhostShroud(queueHitRecoup(player,affected),result),result,time+dt);
    events.push({type:'enemyAttack',source:attacker.id,attackKind:skill.attackKind,hit:result.hit.hit,blocked:result.mitigation?.blocked??false,dead:result.dead??false});
@@ -120,7 +132,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
     rollHit({id:cast.source},{source:'spell',baseDamage:{[cast.element??'fire']:cast.damage},criticalChance:0,igniteChance:0});
   }
   for(const e of enemies){
-   if(e.life<=0||player.life<=0||!e.attack||e.frozenUntil>time)continue;
+   if(e.life<=0||player.life<=0||!e.attack||e.retreating||e.frozenUntil>time)continue;
    e.attackCooldown=Math.max(0,(e.attackCooldown??0)-dt);
    if(e.attackCooldown!==0||Math.hypot(e.x-player.x,e.y-player.y)>(e.attackRange??.5)+1e-8)continue;
    e.attackCooldown=1/e.attack.attacksPerSecond;
@@ -135,7 +147,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  }else enemyCasts.push(...(state.enemyCasts??[]));
  let cooldown=Math.max(0,(state.cooldown??0)-dt);
  const target=nearestEnemy(player,enemies,player.attackRange??10);
- const skillCooldowns=castPlan?Object.fromEntries(Object.entries(state.skillCooldowns??{})
+ const skillCooldowns=(castPlan||buttonAttack)?Object.fromEntries(Object.entries(state.skillCooldowns??{})
   .filter(([,left])=>left>dt).map(([id,left])=>[id,left-dt])):null;
  const cast=(aim,options)=>{
   env.player=player;
@@ -148,7 +160,13 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   return shot;
  };
  if(player.life>0&&onFire){
-  if(castPlan){
+  if(buttonAttack){
+   const {pressed,linked}=buttonAttack,id=linked?.active.id;
+   if(pressed&&(target||linked?.active.warcry)&&(id?!skillCooldowns[id]:cooldown===0)){
+    const shot=cast(target??player,{linked:linked??null,manual:true});
+    if(shot&&!shot.deferred){if(id)skillCooldowns[id]=shot.cooldown;else cooldown=shot.cooldown;}
+   }
+  }else if(castPlan){
    if(manualRequest&&castPlan.manual&&!skillCooldowns[castPlan.manual.active.id]){
     const aim=target??{x:player.x+(manualRequest.x??1)*4,y:player.y+(manualRequest.y??0)*4};
     const shot=cast(aim,{linked:castPlan.manual,manual:true});
@@ -178,14 +196,22 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  let progression=state.progression,flaskCharges=0;
  const dropped=[];
  const economy=Number.isSafeInteger(state.gold)&&!state.practice&&!deferLoot;
- for(const e of enemies.filter(e=>e.life<=0)){flaskCharges+=e.flaskChargeReward??1;if(economy&&player.life>0)dropped.push({x:e.x,y:e.y,amount:e.goldReward??1});events.push({type:'kill',target:e.id,credit:e.killCredit,experience:e.experienceReward??0,gold:e.goldReward??1,boss:!!e.boss});addSouls?.(1,time+dt);if(experienceRequired)progression=grantExperience(progression??{},e.experienceReward??0,experienceRequired);}
+ for(const e of enemies.filter(e=>e.life<=0)){
+  flaskCharges+=player.flaskLoadout?chargesForMonster(e):e.flaskChargeReward??1;
+  if(economy&&player.life>0)dropped.push({x:e.x,y:e.y,amount:e.goldReward??1});
+  const baseXP=e.experienceReward??0,earned=characterExperience(baseXP,progression?.level??1,e.monsterLevel);
+  events.push({type:'kill',target:e.id,credit:e.killCredit,experience:baseXP,
+   ...(e.monsterLevel?{monsterLevel:e.monsterLevel,characterExperience:earned}:{}),gold:e.goldReward??1,boss:!!e.boss,x:e.x,y:e.y,name:e.name,rarity:e.rarity});
+  addSouls?.(1,time+dt);
+  if(experienceRequired)progression=grantExperience(progression??{},earned,experienceRequired);
+ }
  if(flasks){
   // Battle time, not wall time: pausing stops both recovery and charge clocks.
   const periods=Math.floor((time+dt+1e-8)/3)-Math.floor((time+1e-8)/3);
   const result=autoFlasks(player,flasks,flaskCharges,periods);flasks=result.flasks;
   delete player.pendingLifeFlaskCharges;
   for(const resource of result.used){
-   const fraction=player.flaskConfig?.lifeOnUse??0;
+   const fraction=player.flaskLoadout&&resource!=='life'?0:player.flaskConfig?.lifeOnUse??0;
    if(fraction>0)player=recover(player,'life',player.maximumLife*fraction);
    events.push({type:'flask',resource});
   }

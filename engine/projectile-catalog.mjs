@@ -157,6 +157,12 @@ export const activeGems=[...byKey.values()].map(g=>{
  return fallbackActive||pactActive?{...g,fallbackActive,pactActive}:g;
 });
 export const supportGems=Object.entries(supportProfiles).filter(([k])=>k in gemIndex).map(([k,v])=>makeSupport(k,v));
-export const catalog=[...activeGems,...supportGems];
+const firstActUtilities=Object.freeze([{
+ id:'enduring-cry',name:'堅決戰吼',kind:'active',sourceKey:'EnduringCry',tags:['warcry','duration','area'],weaponTypes:[],level:1,
+ requiredLevel:10,strengthRequirement:29,cost:13,warcry:'endurance',
+ description:'計算周圍怪物強度取得耐力球，並在短時間回復生命。'
+}]);
+export const catalog=[...activeGems,...supportGems,...firstActUtilities];
 export const gemById=new Map(catalog.map(g=>[g.id,g]));
 export const researchIndex=Object.entries(gemIndex).map(([key,entry])=>({...entry,key,playable:catalog.some(g=>g.sourceKey===key)}));
+researchIndex.push({key:'EnduringCry',zh:'堅決戰吼',en:'Enduring Cry',slug:'Enduring_Cry',support:false,playable:true,utility:true});

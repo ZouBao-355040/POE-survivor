@@ -23,6 +23,7 @@ export function gemAvailability(gem,{progression,campaign}){
  const requiredLevel=gem.requiredLevel??1;
  const gate=unlocks.findLast(tier=>requiredLevel>=tier.level);
  const requirements=[];
+ if(gem.warcry==='endurance'&&campaign?.cleared<=stageById.get('upper-prison'))requirements.push('擊敗典獄長布魯特斯');
  if(!campaign?.reachedTown||campaign.chapter<gate.chapter||
     (campaign.chapter===1&&gate.after&&campaign.cleared<=stageById.get(gate.after)))requirements.push(gate.label);
  if((progression?.level??1)<requiredLevel)requirements.push('角色等級 '+requiredLevel);

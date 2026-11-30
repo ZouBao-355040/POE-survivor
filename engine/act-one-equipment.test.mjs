@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {equipmentBases,availableBases,activeEquipment,itemBase} from './equipment-bases.mjs';
+import {applyLoadout,equipmentCore} from './player-loadout.mjs';
+import {newTownServices,addGear,equipGear,equippedSocketLayout,gearBlueprint} from './town-services.mjs';
+import {flaskBlueprint,flaskById} from './flask-equipment.mjs';
+import {autoFlasks,advanceFlaskRecovery,beltMovementSpeed,chargesForMonster,starterFlasks} from './flasks.mjs';
+import {affixCatalog} from './gear-crafting.mjs';
+import {ModifierStore} from './modifiers.mjs';
+import {GemInventory} from './gem-inventory.mjs';
+import {gemById} from './projectile-catalog.mjs';
+import {encodeCheckpoint,decodeCheckpoint} from './checkpoint.mjs';
+import {rangerHooks} from './ranger.mjs';
+import {stepWorld} from './game-loop.mjs';
+const rng=()=>.3;
+const basePlayer={life:70,maximumLife:70,mana:58,maximumMana:58,x:0,y:0,speed:4,accuracy:98};
+const progression={characterClass:'Ranger',level:10,experience:0,passivePoints:9,pendingChoices:0};
+const item=(id)=>{
+ const b=equipmentBases.get(id);
+ return {baseId:id,slot:b.slot,name:b.name,value:0,rarity:'普通',itemLevel:Math.max(1,b.requirements.level),socketGroups:[]};
+};
+function add(town,id,slot){
+ const out=addGear(town,item(id));return {...out,town:equipGear(out.town,out.item.id,slot)};
+}
+test('all early ordinary base families have records, proper requirements and legal affixes after rolls',()=>{
+ assert.equal(equipmentBases.size,123);
+ assert.deepEqual(equipmentBases.get('Bow2').requirements,{level:5,strength:0,dexterity:26,intelligence:0});
+ assert.equal(availableBases('weapon',4).some(b=>b.id==='Bow2'),false);
+ assert.equal(availableBases('weapon',5).some(b=>b.id==='Bow2'),true);
+ assert.equal(availableBases('flask',9).some(b=>b.id==='FlaskHybrid1'),false);
+ assert.equal(availableBases('flask',10).some(b=>b.id==='FlaskHybrid1'),true);
+ assert.ok(affixCatalog('body',10,'BodyDex1').some(a=>a.key==='evasion'));
+ assert.ok(!affixCatalog('body',10,'BodyDex1').some(a=>a.key==='armour'));
+ assert.ok(affixCatalog('weapon',10,'Wand1').some(a=>a.key==='spellDamage'));
+ assert.ok(!affixCatalog('weapon',10,'Bow1').some(a=>a.key==='spellDamage'));
+ for(const [id,b] of equipmentBases){
+  const rolled=gearBlueprint(b.slot,rng,2,Math.max(1,b.dropLevel??b.requirements.level),{canonical:true,filter:b=>b.id===id});
+  assert.equal(itemBase(rolled),b);
+  for(const a of rolled.affixes)assert.ok(affixCatalog(b.slot,rolled.itemLevel,id).some(x=>x.side===a.side&&x.key===a.key));
+ }
+});
+test('weapon and armour requirements gate their stats; an amulet can enable a base but not itself',()=>{
+ const start=newTownServices({starter:true,canonical:true,individualSockets:true});
+ const core=equipmentCore(progression);
+ const bow=add(start,'Bow2');
+ assert.equal(activeEquipment(bow.town,core,4).equipped.weapon,undefined);
+ assert.equal(activeEquipment(bow.town,core,5).equipped.weapon,bow.item.id);
+ const shield=add(bow.town,'ShieldStr1','offhand');
+ assert.equal(activeEquipment(shield.town,core,10).equipped.offhand,undefined);
+ const quiver=add(bow.town,'QuiverNew1','offhand');
+ assert.equal(activeEquipment(quiver.town,core,10).equipped.offhand,quiver.item.id);
+ const coat=add(start,'BodyStr2');
+ assert.equal(activeEquipment(coat.town,core,10).equipped.body,undefined);
+ const enabled=add(coat.town,'Amulet3');
+ assert.equal(activeEquipment(enabled.town,core,10).equipped.body,coat.item.id);
+ const lab=applyLoadout(basePlayer,enabled.town,progression,new ModifierStore(),{refill:true});
+ assert.ok(lab.strength>=39&&lab.maximumLife>=82);
+ const low=applyLoadout(basePlayer,coat.town,progression,new ModifierStore(),{refill:true});
+ assert.ok(low.maximumLife<lab.maximumLife);
+ const inv=new GemInventory();
+ inv.setLayout(equippedSocketLayout(activeEquipment(coat.town,core,10)));
+ const raw=encodeCheckpoint({state:{zone:'town',gold:10,progression},town:coat.town,inventory:inv},'0.5.35');
+ assert.equal(decodeCheckpoint(raw,'0.5.35').status,'ready');
+});
+test('canonical weapons deal their own damage and block wrong-weapon attacks',()=>{
+ let town=newTownServices({starter:true,canonical:true,individualSockets:true});
+ const i=new GemInventory(),active=gemById.get('burning-arrow');
+ i.acquire(active);
+ i.equip(active.id,'weapon',0);i.select(active.id);
+ const m=new ModifierStore(),h=rangerHooks({inventory:i,modifiers:m,random:rng});
+ const bow=add(town,'Bow2'),sword=add(town,'OneHandSword1');
+ const target={x:1,y:0,id:'enemy',life:100,evasion:0};
+ const stats=t=>applyLoadout({...basePlayer,gearActive:true},t,progression,m,{refill:true});
+ assert.ok(h.onFire(stats(bow.town),target,0));
+ assert.equal(h.onFire(stats(sword.town),target,0),null);
+ const swing=h.onFire(stats(sword.town),target,0,[target],{hit(){}},{linked:null});
+ assert.ok(swing);assert.equal(swing.projectiles.length,0);
+});
+test('five flask slots use actual base charge counts and recovery without wasting full recovery flasks',()=>{
+ const town=newTownServices({starter:true,canonical:true,individualSockets:true});
+ const qs=add(town,'FlaskUtility6','flask3'),mixed=add(qs.town,'FlaskHybrid1','flask4');
+ const stats=applyLoadout(basePlayer,mixed.town,progression,new ModifierStore(),{refill:true});
+ assert.deepEqual(Object.keys(stats.flaskLoadout),['flask1','flask2','flask3','flask4']);
+ assert.ok(flaskBlueprint('FlaskLife3'));
+ assert.equal(flaskById.get('FlaskMana4').capacity,36);
+ assert.deepEqual([{}, {rarity:'magic'},{rarity:'rare'},{boss:true}].map(chargesForMonster),[1,3.5,6,11]);
+ const charged=starterFlasks(stats),first=autoFlasks(stats,charged);
+ assert.deepEqual(first.used,['utility']);
+ assert.equal(first.flasks.flask1.charges,21);
+ assert.equal(first.flasks.flask2.charges,24);
+ assert.equal(first.flasks.flask3.remaining,6);
+ assert.equal(first.flasks.flask3.charges,30);
+ assert.equal(beltMovementSpeed(stats,first.flasks),.4);
+ const hurt={...stats,life:20,mana:20},used=autoFlasks(hurt,first.flasks);
+ assert.equal(used.flasks.flask4.charges,20);
+ assert.equal(used.flasks.flask1.charges,14);
+ const healed=advanceFlaskRecovery(hurt,used.flasks,.3).player;
+ assert.ok(healed.life>hurt.life&&healed.mana>hurt.mana);
+});
+test('Enduring Cry produces actual mitigation in the combat loop, not just markers',()=>{
+ const h=rangerHooks({modifiers:new ModifierStore(),random:rng});
+ const p={...basePlayer,gearActive:true,strength:29,defence:{}};
+ const boss={id:'b',x:.5,y:0,life:1000,maximumLife:1000,speed:0,boss:true,attackRange:2,accuracy:1000,attack:{baseDamage:{physical:10,fire:10},attacksPerSecond:1}};
+ const setup={zone:'trial',player:p,time:0,projectiles:[],enemies:[boss]};
+ const options={enemyModifiers:new ModifierStore(),random:()=>.5};
+ const hit=stepWorld(setup,.02,options);
+ const cry=gemById.get('enduring-cry');
+ const inv=new GemInventory();inv.acquire(cry);inv.equip(cry.id,'weapon',0);
+ const cast=rangerHooks({inventory:inv,modifiers:new ModifierStore(),random:rng});
+ const res=cast.onFire(p,boss,0,[boss],null,{linked:{active:cry,supports:[]}});
+ assert.equal(res.cooldown,8);
+ assert.equal(res.player.mana,45);
+ assert.equal(cast.charges.snapshot(0).endurance,3);
+ const guarded=stepWorld(setup,.02,{...options,charges:cast.charges});
+ assert.ok(guarded.player.life>hit.player.life);
+ assert.deepEqual(guarded.player.defence,{});
+ assert.equal(cast.charges.snapshot(10).endurance,0);
+});

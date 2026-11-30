@@ -1,31 +1,8 @@
 import {currencies,currencyBalance,debitCurrency} from './currency.mjs?v=0.5.5';
 
-const commonPrefixes=['life','mana','attack'];
-const commonSuffixes=['accuracy','fire','cold','lightning','evasion'];
-const pools=Object.freeze({
- weapon:{prefix:[...commonPrefixes],suffix:commonSuffixes},
- body:{prefix:['life','mana','evasion'],suffix:['fire','cold','lightning','accuracy']},
- helmet:{prefix:['life','mana','evasion'],suffix:['fire','cold','lightning','accuracy']},
- gloves:{prefix:[...commonPrefixes],suffix:commonSuffixes},
- boots:{prefix:['life','mana','move'],suffix:commonSuffixes}
-});
-const spec=Object.freeze({
- life:[3,8,'最大生命 +',''],mana:[2,6,'最大魔力 +',''],attack:[3,8,'攻擊傷害提高 ','%'],
- move:[2,4,'移動速度提高 ','%'],accuracy:[8,18,'命中值 +',''],evasion:[5,11,'閃避值 +',''],
- fire:[5,10,'火焰抗性 +','%'],cold:[5,10,'冰冷抗性 +','%'],lightning:[5,10,'閃電抗性 +','%']
-});
-export const affixText=affix=>{const [,,before,after]=spec[affix.key];return before+affix.value+after;};
-const tierRange=(key,tier)=>tier===2?[Math.ceil(spec[key][0]*1.55),Math.ceil(spec[key][1]*1.55)]:spec[key].slice(0,2);
-export const affixTierLevel=8;
+import {affixCatalog,affixText,affixTierLevel,tierRange} from './basic-affixes.mjs';
+export {affixCatalog,affixText,affixTierLevel};
 
-export function affixCatalog(slot,itemLevel=1){
- const pool=pools[slot];
- if(!pool)return [];
- return ['prefix','suffix'].flatMap(side=>pool[side].map(key=>({
-  side,key,text:affixText({key,value:spec[key][0]+'～'+spec[key][1]}),
-  tiers:(itemLevel>=affixTierLevel?[2,3]:[3]).map(tier=>({tier,text:affixText({key,value:tierRange(key,tier).join('～')})}))
- })));
-}
 function sample(random){
  const value=random();
  if(!(value>=0&&value<1))throw new RangeError('無效擲骰');
@@ -34,14 +11,14 @@ function sample(random){
 const affixCap=rarity=>rarity==='稀有'?3:1;
 function candidates(item,rarity){
  const have=item.affixes??[];
- return affixCatalog(item.slot).filter(entry=>!have.some(f=>f.key===entry.key)&&
+ return affixCatalog(item.slot,item.itemLevel??1,item.baseId).filter(entry=>!have.some(f=>f.key===entry.key)&&
   have.filter(f=>f.side===entry.side).length<affixCap(rarity));
 }
 function addAffix(item,random){
  const entries=candidates(item,item.rarity);
  if(!entries.length)throw new Error('沒有可新增的詞綴');
- const {side,key}=entries[Math.floor(sample(random)*entries.length)];
- const tier=(item.itemLevel??1)>=affixTierLevel&&sample(random)<.3?2:3,[min,max]=tierRange(key,tier);
+ const {side,key,tiers}=entries[Math.floor(sample(random)*entries.length)];
+ const tier=tiers.length>1&&sample(random)<.3?tiers[0].tier:tiers.at(-1).tier,[min,max]=tierRange(key,tier);
  return {...item,affixes:[...(item.affixes??[]),{side,key,tier,value:min+Math.floor(sample(random)*(max-min+1))}]};
 }
 export function rollGearAffixes(item,random=Math.random){
@@ -70,7 +47,7 @@ export function craftAvailability(item,orb,wallet){
  const entry=Object.hasOwn(basic,orb)?basic[orb]:null;
  if(!entry)return {enabled:false,reason:'未知工藝'};
  const balance=currencyBalance(wallet,orb);
- const reason=!item?'先選擇一件裝備':!Object.hasOwn(pools,item.slot)?'此底材尚未開放打造':
+ const reason=!item?'先選擇一件裝備':!affixCatalog(item.slot,item.itemLevel??1,item.baseId).length?'此底材尚未開放打造':
   item.rarity!==entry.from?'只能用在'+entry.from+'裝備':
   entry.adds&&!candidates(item,entry.to).length?'詞綴已滿':balance<=0?'倉庫存量不足':'';
  return {enabled:!reason,reason,balance,description:entry.description};

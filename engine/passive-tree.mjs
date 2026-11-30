@@ -35,23 +35,20 @@ export function treeStatus(progression){
   const n=nodes.get(Number(id));
   if(!n)return {state:'locked',reason:'找不到天賦'};
   if(n.id===start)return {state:'start',reason:'角色起點，不消耗點數'};
-  if(picked.has(n.id))return {state:'allocated',reason:'已配置'};
-  if(n.kind==='start')return {state:'locked',reason:'其他職業的起點'};
-  if(n.kind==='jewel')return {state:'unimplemented',reason:'珠寶插槽尚未接入，不消耗點數'};
+  const selected=n.kind==='mastery'?n.options.find(o=>o.id===Number(optionId??progression?.masteries?.[n.id])):null;
+  const hasEffects=n.kind==='mastery'?(selected?selected.available:n.implemented):n.implemented;
+  const verdict=(state,reason)=>({state,reason,hasEffects});
+  if(picked.has(n.id))return verdict('allocated','已配置');
+  if(n.kind==='start')return verdict('locked','其他職業的起點');
   if(n.kind==='mastery'){
-   if(!n.implemented)return {state:'unimplemented',reason:'此專精的效果尚未接入'};
-   const effect=n.options.find(e=>e.id===Number(optionId));
-   if(optionId!=null&&!effect?.available)return {state:'unimplemented',reason:'此專精效果尚未接入'};
-   if(effect&&used.has(effect.id))return {state:'locked',reason:'同一專精效果只能配置一次'};
-   if(!n.options.some(o=>o.available&&!used.has(o.id)))return {state:'locked',reason:'可用效果已在其他專精配置'};
+   if(optionId!=null&&!selected)return verdict('locked','找不到此專精選項');
+   if(selected&&used.has(selected.id))return verdict('locked','同一專精效果只能配置一次');
+   if(!n.options.some(o=>!used.has(o.id)))return verdict('locked','此群沒有未使用的專精選項');
    if(!n.neighbors.some(link=>picked.has(link)&&nodes.get(link)?.kind==='notable'&&nodes.get(link).group===n.group))
-    return {state:'locked',reason:'請先配置此群的重要天賦'};
-  }else{
-   if(!n.implemented)return {state:'unimplemented',reason:'此節點尚未完整接入，不消耗點數'};
-   if(!n.neighbors.some(link=>link===start||(picked.has(link)&&nodes.get(link)?.kind!=='mastery')))
-    return {state:'locked',reason:'需要連接已配置天賦'};
-  }
-  return remaining>0?{state:'available',reason:'可配置 · 消耗 1 點'}:{state:'locked',reason:'沒有可用天賦點'};
+    return verdict('locked','請先配置此群的重要天賦');
+  }else if(!n.neighbors.some(link=>link===start||(picked.has(link)&&nodes.get(link)?.kind!=='mastery')))
+   return verdict('locked','需要連接已配置天賦');
+  return remaining>0?verdict('available',hasEffects?'可配置 · 消耗 1 點':'目前無效果 · 可配置，消耗 1 點'):verdict('locked','沒有可用天賦點');
  }
  return {start,picked,used,availability};
 }
@@ -79,7 +76,7 @@ export function selectedPassives(progression){
  }
  return {keys,mods,lifeMasteries};
 }
-export function tracePath(progression,end,{preview=false}={}){
+export function tracePath(progression,end,{preview=true}={}){
  const {start,picked}=treeStatus(progression),q=[start,...[...picked].filter(id=>nodes.has(id)&&nodes.get(id).kind!=='mastery')];
  const previous=new Map(q.map(id=>[id,null]));
  const ok=n=>n.kind!=='start'&&(preview||n.implemented);
@@ -93,4 +90,26 @@ export function tracePath(progression,end,{preview=false}={}){
   }
  }
  return [];
+}
+
+// Reversals obey the same connectivity rules as original allocation.
+export function refundPassive(progression,id){
+ const n=Number(id),current=new Set((progression?.talents??[]).map(Number));
+ if(!current.has(n)||!(progression.refundPoints>0))return null;
+ current.delete(n);
+ const masteries={...progression.masteries};delete masteries[n];
+ const restored={...progression,talents:[...current].map(String),masteries,refundPoints:progression.refundPoints-1};
+ const reached=new Set([classStart(progression)]);
+ const queue=[...reached];
+ for(let i=0;i<queue.length;i++){
+  const from=nodes.get(queue[i]);
+  if(!from||from.kind==='mastery')continue;
+  for(const link of from.neighbors){
+   const next=nodes.get(link);
+   if(!current.has(link)||reached.has(link)||!next||
+    next.kind==='mastery'&&(from.kind!=='notable'||from.group!==next.group))continue;
+   reached.add(link);queue.push(link);
+  }
+ }
+ return [...current].every(x=>reached.has(x))?restored:null;
 }

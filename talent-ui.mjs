@@ -1,12 +1,12 @@
 import {resolveCharacterClass} from './engine/character.mjs?v=0.5.10';
-import {nodes,points,treeStatus,tracePath,classNames,sourceUrl} from './engine/passive-tree.mjs?v=0.5.34';
+import {nodes,points,treeStatus,tracePath,classNames,sourceUrl} from './engine/passive-tree.mjs?v=0.5.35';
 
-export function renderTalentTree(container,{progression,onAllocate}){
+export function renderTalentTree(container,{progression,onAllocate,onRefund}){
  const doc=container.ownerDocument;
  function el(tag,txt='',cls=''){const n=doc.createElement(tag);n.textContent=txt;n.className=cls;return n;}
  const button=(txt,action)=>{const b=el('button',txt);b.type='button';b.onclick=action;return b;};
  const status=el('p','','talent-points');status.setAttribute('aria-live','polite');
- const summary=el('p','PoE 1 主天賦樹 · 拖曳移動、雙指縮放。未接入的效果可查看，但不會扣點。','muted');
+ const summary=el('p','PoE 1 主天賦樹 · 拖曳移動、雙指縮放。標示「目前無效果」的天賦可配置，也會消耗點數；不會提供加成。','muted');
  const bar=el('div','','talent-tools'), search=el('input'), filter=el('select');
  search.type='search';search.placeholder='搜尋名稱、效果或節點編號';search.setAttribute('aria-label','搜尋天賦');
  filter.setAttribute('aria-label','篩選天賦');
@@ -89,17 +89,24 @@ export function renderTalentTree(container,{progression,onAllocate}){
     const check=tree.availability(n.id,option.id);
     const current=Number(progression.masteries?.[n.id])===option.id;
     const line=el('div','','mastery-choice');
+    if(!option.available)line.append(el('strong','目前無效果','talent-no-effect'));
     line.append(el('p',option.effects.join('；')));
-    const label=current?'已選擇':!option.available?'尚未接入':check.state==='available'?'配置此效果':tree.used.has(option.id)?'已在其他專精選擇':verdict.state==='allocated'?'此群已選擇其他效果':check.reason;
+    const label=current?'已選擇':check.state==='available'?(option.available?'配置此效果':'配置（1 點，無效果）'):tree.used.has(option.id)?'已在其他專精選擇':verdict.state==='allocated'?'此群已選擇其他效果':check.reason;
     const choose=button(label,()=>apply(n.id,option.id));choose.disabled=check.state!=='available';choose.dataset.masteryEffect=option.id;
     line.append(choose);details.append(line);
    }
   }else{
+   if(n.kind!=='start'&&!n.implemented)details.append(el('p',n.kind==='jewel'?'目前無效果 · 珠寶功能尚未開放':'目前無效果 · 配置後只開通路線','talent-no-effect'));
    for(const line of n.effects)details.append(el('p',line));
-   const b=button(verdict.state==='available'?'配置天賦（1 點）':verdict.reason,()=>apply(n.id));
+   const b=button(verdict.state==='available'?(n.implemented?'配置天賦（1 點）':'配置（1 點，無效果）'):verdict.reason,()=>apply(n.id));
    b.disabled=verdict.state!=='available';b.dataset.talentAllocate=n.id;b.dataset.talentState=verdict.state;
    details.append(b);
   }
+  if(onRefund&&verdict.state==='allocated'&&progression.refundPoints>0)details.append(button('重置此天賦（1 重置點）',()=>{
+   const next=onRefund(n.id);
+   if(!next){details.append(el('p','此節點仍連接其他已配置天賦，不能先移除。','muted'));return;}
+   progression=next;refresh();
+  }));
   if(path.length>2){
    details.append(el('p','沿可用連線尚需 '+(path.length-1)+' 點','muted'));
    const step=path[1];details.append(button('查看下一個節點：'+nodes.get(step).name,()=>select(step,true)));
@@ -118,7 +125,7 @@ export function renderTalentTree(container,{progression,onAllocate}){
   for(const n of candidates.slice(0,60)){
    const b=button(n.name+' #'+n.id,()=>select(n.id,true));
    const v=tree.availability(n.id);b.dataset.talentId=n.id;b.dataset.talentState=v.state;
-   if(v.state==='unimplemented')b.append(el('small','未接入'));
+   if(n.kind!=='start'&&!v.hasEffects)b.append(el('small','目前無效果','talent-no-effect'));
    results.append(b);
   }
   if(!candidates.length)results.append(el('p','找不到符合條件的節點。','muted'));
@@ -133,7 +140,7 @@ export function renderTalentTree(container,{progression,onAllocate}){
  function refresh(){
   tree=treeStatus(progression);if(selected)path=tracePath(progression,selected);
   const {earned,spent,remaining}=points(progression);
-  status.textContent=classNames[resolveCharacterClass(progression)]+' · 剩餘 '+remaining+' 點（已配 '+spent+'／累計 '+earned+'）';
+  status.textContent=classNames[resolveCharacterClass(progression)]+' · 剩餘 '+remaining+' 點（已配 '+spent+'／累計 '+earned+'）'+(progression.refundPoints?' · 重置點 '+progression.refundPoints:'');
   renderResults();renderDetails();refreshSize();
  }
  search.oninput=filter.onchange=renderResults;

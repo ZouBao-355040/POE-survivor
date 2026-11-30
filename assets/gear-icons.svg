@@ -20,4 +20,10 @@
   <path d="M13 8h19l-2 14c-1 5 2 7 7 8l6 4v6H7v-7l5-9z" fill="#825a45" stroke="#d4a77a" stroke-width="2" stroke-linejoin="round"/>
   <path d="M9 35h33M14 13h16m-15 5h13m-13 5h12" stroke="#d6bf91" stroke-width="2" stroke-linecap="round"/>
  </symbol>
+ <symbol id="ring" viewBox="0 0 48 48"><path d="M14 16h20l6 8v11l-9 8H17l-9-8V24zM17 25v9l4 3h6l4-3v-9z" fill="#b18a4c" fill-rule="evenodd" stroke="#f1cc79" stroke-width="2"/><path d="M17 10l7-4 7 4v10H17z" fill="#65aeaa" stroke="#a7d3cc" stroke-width="2"/></symbol>
+ <symbol id="amulet" viewBox="0 0 48 48"><path d="M7 8l4 15 11 12h4l11-12 4-15" fill="none" stroke="#e1b96e" stroke-width="3"/><path d="M24 23l10 10-10 11-10-11z" fill="#588f8c" stroke="#c2d6bc" stroke-width="2"/></symbol>
+ <symbol id="belt" viewBox="0 0 48 48"><path d="M4 16h40v16H4z" fill="#835537" stroke="#d6a775" stroke-width="2"/><path d="M17 12h15v24H17zM23 18v12h3V18z" fill="#e0b665" fill-rule="evenodd" stroke="#f3d492" stroke-width="2"/></symbol>
+ <symbol id="shield" viewBox="0 0 48 48"><path d="M8 9l16-5 16 5v18l-7 11-9 6-9-6-7-11z" fill="#56686d" stroke="#dcc79a" stroke-width="3"/><path d="M24 10v25m-9-16h18" stroke="#95bebd" stroke-width="3"/></symbol>
+ <symbol id="quiver" viewBox="0 0 48 48"><path d="M12 16l8 27 10 2 8-26z" fill="#885a3f" stroke="#d3b179" stroke-width="3"/><path d="M17 18L11 4m15 15V4m8 15l5-13" stroke="#d7dfd0" stroke-width="2"/></symbol>
+ <symbol id="flask" viewBox="0 0 48 48"><path d="M19 5h10v5h-2v9l9 12v9H12v-9l9-12v-9h-2z" fill="#5e587a" stroke="#dccac9" stroke-width="2"/><path d="M15 32l4-5 5 3 5-3 4 5v5H15z" fill="#ae6680"/></symbol>
 </svg>

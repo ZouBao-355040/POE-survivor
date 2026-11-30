@@ -1,36 +1,54 @@
 <!doctype html>
 <html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.34">
+<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.35">
 </head><body>
 <canvas aria-label="流亡倖存者戰場"></canvas>
-<header><div class="brand">流亡倖存者 <small>v0.5.34</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="gear-open" aria-haspopup="dialog">裝備</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="gems" aria-haspopup="dialog">寶石</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
+<header><div class="brand">流亡倖存者 <small>v0.5.35</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="map-open" aria-haspopup="dialog">地圖</button><button id="gear-open" aria-haspopup="dialog">背包</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
 <section class="meters" aria-label="角色資源"><div class="meter-side"><label>生命<progress id="life" max="1" value="1"></progress><span id="life-num"></span></label><div id="flask-life" class="flask flask-life" title="小型生命藥劑 · 充能滿時使用">紅水 21/21</div></div><div class="meter-side"><label>魔力<progress id="mana" max="1" value="1"></progress><span id="mana-num"></span></label><div id="flask-mana" class="flask flask-mana" title="小型魔力藥劑 · 充能滿時使用">藍水 24/24</div></div></section>
 <div id="es-meter" hidden></div>
 <div id="gold-hud" aria-label="持有金幣">金幣 0</div>
 <div id="field-loot" hidden></div>
-<div id="hint">拖曳或 WASD 移動 · 自動攻擊</div>
-<button id="manual-skill" type="button" hidden></button>
+<div id="flask-belt-hud" aria-label="藥劑充能" hidden><span id="flask-slot-1" class="flask"></span><span id="flask-slot-2" class="flask"></span><span id="flask-slot-3" class="flask"></span><span id="flask-slot-4" class="flask"></span><span id="flask-slot-5" class="flask"></span></div>
+<div id="hint">拖曳移動 · 按攻擊出手</div>
+<div id="combat-pad" hidden>
+ <div id="move-stick" aria-hidden="true"><span id="move-stick-knob"></span></div>
+ <div class="attack-cluster" aria-label="攻擊與技能鍵">
+  <button class="attack-key" data-combat-slot="q" data-empty="true" type="button" aria-label="Q：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="w" data-empty="true" type="button" aria-label="W：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="e" data-empty="true" type="button" aria-label="E：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="r" data-empty="true" type="button" aria-label="R：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="t" data-empty="true" type="button" aria-label="T：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="skill1" data-empty="true" type="button" aria-label="中鍵：未配置" disabled></button>
+  <button class="attack-key" data-combat-slot="skill2" data-empty="true" type="button" aria-label="右鍵：未配置" disabled></button>
+  <button id="manual-skill" class="attack-key" type="button">普通攻擊</button>
+ </div>
+</div>
 <div id="toast" role="status"></div>
 <section id="reward" class="modal" aria-label="升級通貨三選一" hidden></section>
 <div id="zone-objective" hidden></div>
 <section id="boss-hud" aria-label="頭目生命" hidden><div><strong id="boss-label"></strong><span id="boss-hp"></span></div><progress id="boss-meter" aria-label="頭目生命條" max="1" value="1"></progress></section>
-<div id="route-actions"><button id="beach-retry" hidden>從岩灘重試 · 保留戰利品</button><button id="return-town" hidden>返回獅眼守望</button><button id="next-zone" hidden>下一張圖</button></div>
+<div id="route-actions"><button id="trial-plaque" hidden>啟動試煉石碑</button><button id="branch-entry" hidden>進入支線</button><button id="branch-return" hidden>返回主路</button><button id="waypoint-entry" hidden>啟用傳送之陣</button><button id="beach-retry" hidden>從岩灘重試 · 保留戰利品</button><button id="return-town" hidden>返回獅眼守望</button><button id="next-zone" hidden>下一張圖</button></div>
+<div id="loot-actions"><button id="loot-chest-open" hidden>開啟戰利品寶箱</button><div id="ground-pickup" hidden></div></div>
 <button id="town-entry" class="town-entry" hidden>進入獅眼守望</button>
 <section id="town" class="town-screen" aria-label="獅眼守望" hidden>
  <div class="town-banner"><small>第一章 · 安全區</small><h1>獅眼守望</h1><p>靠岸的避風處。整理好再繼續上路。</p><p id="opening-loot"></p><p id="town-loot"></p><p id="chapter-status"></p></div>
  <div class="town-services">
-  <button id="gem-merchant"><strong>寶石商</strong><span>指定購買主動與輔助寶石</span></button>
-  <button id="gear-merchant"><strong>裝備賭商</strong><span>選部位，花金幣換隨機裝備</span></button>
+  <button id="npc-tarkleigh"><strong>塔格拉</strong><span>武器、護甲與任務回報</span></button>
+  <button id="npc-nessa"><strong>奈莎</strong><span>飾品、法杖、藥劑、寶石與任務回報</span></button>
+  <button id="npc-bestel"><strong>畢斯特</strong><span>任務回報</span></button>
   <button id="forge-open"><strong>裝備打造</strong><span>用倉庫的通貨改裝備詞綴</span></button>
   <button id="stash-keeper"><strong>倉庫保管員</strong><span>存取本局的裝備、寶石和通貨</span></button>
  </div>
+ <button id="quests-open">任務紀錄</button>
+ <button id="resume-town-portal" hidden>使用回程傳送門</button>
+ <button id="town-waypoints">傳送之陣</button>
  <button id="leave-town">前往暮光海灘</button>
 </section>
 <dialog id="town-dialog" aria-label="城鎮服務"></dialog>
 <dialog id="guide-choice" aria-labelledby="guide-choice-title">
  <h2 id="guide-choice-title">你在絕望岩灘醒來了</h2>
- <p>開局穿著武器與胸甲，只能普攻。背包有主動寶石；先裝進插槽，再啟用自動施放，角色才會自動施放。</p>
+ <p>開局穿著武器與胸甲，只能普攻。背包有主動寶石；先裝進插槽，再點選要用的寶石。按下攻擊鍵時，角色會自動選目標。</p>
  <p>開局角色：<strong id="campaign-character">遊俠</strong></p>
  <p id="checkpoint-start-message" class="muted" hidden></p>
  <div class="button-row"><button id="start-guide">要教學</button><button id="skip-guide">跳過教學</button><button id="resume-checkpoint" hidden>繼續遊戲</button><button id="replace-checkpoint" hidden>重新開始</button></div>
@@ -42,5 +60,5 @@
 </dialog>
 <dialog id="gem-panel" aria-labelledby="gem-title"></dialog>
 <noscript>請開啟 JavaScript 才能玩。</noscript>
-<script type="module" src="./play.mjs?v=0.5.34"></script>
+<script type="module" src="./play.mjs?v=0.5.35"></script>
 </body></html>
