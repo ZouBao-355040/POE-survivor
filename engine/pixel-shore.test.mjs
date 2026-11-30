@@ -7,7 +7,7 @@ test('beach camera covers portrait edges with two-dimensional texture at the nat
  for(const [width,height,zone,theme,y] of [
   [385,720,'beach',null,-5],[385,720,'beach',null,5],[850,390,'trial','coast',-9],[850,390,'trial','coast',9]
  ]){
-  const draws=[],nop=()=>{},ctx={save:nop,restore:nop,translate:nop,scale:nop,drawImage:(...args)=>draws.push(args)};
+  const draws=[],nop=()=>{},ctx={save:nop,restore:nop,translate:nop,scale:nop,fillRect:nop,drawImage:(...args)=>draws.push(args)};
   pixelGround(ctx,{width,height,player:{x:0,y},scale:Math.min(width,height)/23,zone,theme,time:0});
   const edge=draws.filter(a=>a.length===9);
   assert.ok(edge.length>0);

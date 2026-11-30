@@ -93,7 +93,7 @@ export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(cru
    if(!payment.paid)return null;
    const power=enemies.filter(e=>e.life>0&&distance(player,e)<=6).reduce((n,e)=>n+(e.boss||e.rarity==='unique'?20:e.rarity==='rare'?10:e.rarity==='magic'?2:1),0);
    if(power>=5)charges.gain('endurance',time,Math.floor(power/5));
-   return {player:{...payment.state,warcryUntil:time+2.5,warcryRegen:Math.min(5,Math.floor(power/5))*.02},projectiles:[],skill:chosen.id,cooldown:8};
+   return {player:{...payment.state,warcryUntil:time+2.5,warcryRegen:Math.min(5,Math.floor(power/5))*.02},projectiles:[],skill:chosen.id,cooldown:8,visual:{kind:'warcry',element:'warcry',dx:1,dy:0}};
   }
   if(chosen.pactActive){
    const base=chosen.pactActive,boost=chosen.pact==='beidat',n=(chosen.level??1)-1;
@@ -255,7 +255,8 @@ export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(cru
    }
   }
   const placementCooldown=group?(ballista?.48:cooldown)/Math.max(.1,modifiers.calculate(1,'totemPlacementSpeed',skill.context)):cooldown;
-  return {player:payment.state,cooldown:placementCooldown,projectile:projectiles[0],projectiles,skill:chosen.id};
+  return {player:payment.state,cooldown:placementCooldown,projectile:projectiles[0],projectiles,skill:chosen.id,visual:{kind:chosen.noMeleeProjectile?'melee':skill.source==='spell'?'spell':'attack',
+    element:(chosen.tags??[]).find(t=>['fire','cold','lightning','chaos'].includes(t))??(skill.source==='spell'?'cold':'physical'),dx:template.dx,dy:template.dy}};
  },steer(p,dt,enemies,player){
   const a=p.skill.active;
   if(!p.fragment&&(a.wander||a.zigzag||a.helix||a.orbit)){

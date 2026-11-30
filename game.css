@@ -211,3 +211,43 @@ button.world-map-node:not([data-current=true]){background:#314b4a}
 .pack-flask-belt{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}
 .pack-flask-belt h3{width:100%;margin:0}
 .pack-flask-belt button{flex:1 1 72px;min-height:32px;font-size:11px;padding:2px 4px}
+#landscape-prompt{position:fixed;inset:0;z-index:25;display:grid;place-content:center;justify-items:center;text-align:center;gap:9px;padding:24px;background:#171b22ef;color:#f1dec0}
+#landscape-prompt strong{font-size:26px}#landscape-prompt p{max-width:20em;color:#d6cab8}
+.landscape-symbol{font-size:40px;color:#f0bb6c}
+#combat-pad .attack-key[data-tap=true]:not(:disabled){border-color:#ffe2a4;background:#675034;color:#fff8cf}
+
+/* Item inspection: framed PoE-style paper doll and a high-contrast inventory. */
+#gem-panel{background:#202329;color:#f5e8ce}
+.pack-top{border:1px solid #6a5439;border-bottom-color:#a38353;padding:5px 10px;background:linear-gradient(#332b24,#232227);box-shadow:inset 0 0 0 2px #201c1b}
+.pack-top h2{letter-spacing:.12em;color:#f1d7a2}
+.pack-top .shop-wallet{font-size:12px;letter-spacing:.04em}
+.pack-equipment,.pack-carry{padding:0 clamp(7px,2vw,21px) 8px}
+.pack-equipment{background:radial-gradient(ellipse at center,#332e2b 0,#1a1c21 74%)}
+.pack-wear-head,.pack-carry-head{min-height:35px;display:flex;align-items:center;justify-content:space-between;gap:5px;margin:4px 0;color:#d3b881}
+.pack-wear-head h3,.pack-carry-head h3{margin:0;font-size:12px;letter-spacing:.10em}
+.pack-wear-head button{min-height:30px;padding:3px 6px;font-size:11px}
+.pack-usage{color:#c2b398}
+.pack-worn-grid{grid-template-rows:repeat(5,minmax(35px,8.4dvh));max-width:343px;margin:0 auto;gap:4px}
+.pack-worn-grid .pack-worn[data-slot]{background:#25252a;border:1px solid #756348;box-shadow:inset 0 0 0 2px #17181c;color:#dfd2a9}
+.pack-worn-grid .pack-plate{background:radial-gradient(ellipse at center,#39342d,#17181e);outline:0}
+.pack-worn-grid .pack-worn-name{letter-spacing:.08em;color:#d9c49d;font-size:11px}
+.pack-empty-mark{opacity:.44}.pack-plate .gear-icon[data-empty=true]{opacity:.26;filter:grayscale(1)}
+.pack-grid{--cell:clamp(20px,calc((100vw - 55px)*.54 / var(--pack-columns)),43px);
+ background-color:#17191e;background-image:linear-gradient(to right,#53472f 1px,transparent 1px),linear-gradient(to bottom,#53472f 1px,transparent 1px);
+ border-color:#846c47;outline:2px solid #362c22;box-shadow:0 0 0 3px #5b4835;max-width:none}
+.pack-item{position:relative;border-radius:1px;background:#2c3030;border-color:#88765a;overflow:hidden}
+.pack-item[data-rarity=魔法]{background:#222d3b;border-color:#6982a5}
+.pack-item[data-rarity=稀有]{background:#3a3121;border-color:#c2a26b}
+.pack-item .gear-icon{padding:3%;filter:drop-shadow(1px 2px 0 #111317)}
+.pack-item-kind{position:absolute;bottom:0;left:0;right:0;background:#17181dec;color:#eadbc0;line-height:1.35;font-size:9px;padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pack-details{border:1px solid #745e3e;background:#1b1d22;padding:7px 9px;min-height:46px;max-width:530px;margin-top:9px}
+.pack-details .gear-label{align-items:flex-start}
+.pack-details button{min-height:32px;font-size:12px;margin:2px 3px 0 0}
+.gear-tagline{font-size:11px;letter-spacing:.1em;color:#d2be98}
+.gear-label[data-rarity=魔法] strong,.gear-label[data-rarity=魔法] .gear-affix-line{color:#a9c4ff}
+.gear-label[data-rarity=稀有] strong{color:#ffdd83}
+.gear-label .gear-affix-line{color:#c4ceef;font-size:12px;line-height:1.45}
+.gear-base-line{font-size:12px;color:#e3dac6}
+.gear-affix-divider{border-top:1px solid #635036;margin:4px 0}
+#landscape-prompt{width:100%;height:100dvh;max-width:none;max-height:none;margin:0;box-shadow:none;border:0;border-radius:0;inset:0}
+@media(orientation:portrait){.pack-grid{--cell:clamp(19px,calc((100vw - 44px)/var(--pack-columns)),40px)}}

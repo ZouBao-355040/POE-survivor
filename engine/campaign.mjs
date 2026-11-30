@@ -1,3 +1,4 @@
+import {strandRoute,positionOnStrand} from './twilight-strand.mjs';
 import {newSpikeTrial,settleSpikes,trialLength} from './ascendancy-trial.mjs';
 import {regionalEnemy,openingLevel} from './monster-level.mjs';
 import {starterFlasks} from './flasks.mjs?v=0.5.35';
@@ -5,31 +6,37 @@ import {actOne,sideAt} from './act-one.mjs';
 import {stepWorld} from './game-loop.mjs?v=0.5.35';
 
 export const places=Object.freeze({beach:'絕望岩灘',town:'獅眼守望',trial:'暮光海灘',practice:'試射場'});
-export const gate={x:30,y:0};
+export const gate=strandRoute.gate;
 export const hillockId='hillock';
-const bounds={left:-2,right:31,top:-5,bottom:5};
 const soulsDefault={range:.65,speed:1.6};
 function shoreEnemy(id,x,y,life=12,options={}){
  const {speed=soulsDefault.speed,range=soulsDefault.range,physical=3,attacksPerSecond=.8,...extra}=options;
  return {id,x,y,life,maximumLife:life,evasion:0,accuracy:72,defence:{},speed,attackRange:range,radius:.38,experienceReward:7,
   attack:{baseDamage:{physical},attacksPerSecond,criticalChance:0},...extra};
 }
-export function openingBeach(){
+export function openingBeach({guided=false}={}){
+ const crowds=[
+  [10.1,1.5,10],[14,-1.8,11],[17.8,2.8,11],[21,-2.7,12],[24.5,3.5,13],[28,-3.9,12],
+  [30,1,13],[40.8,2.1,13],[44,-3.5,13],[45.5,4.8,15],[49.5,-1.8,15],[52.5,3.6,15],
+  [55,-3.1,17],[57.7,4.7,16]
+ ];
+ const {x,y}=strandRoute.hillock;
  return [
-  shoreEnemy('shore-1',5,.1),shoreEnemy('shore-2',10,-2.3),shoreEnemy('shore-3',14,2.2),
-  shoreEnemy('shore-4',18,-1.5,14),shoreEnemy('shore-5',21,2,14),
-  shoreEnemy(hillockId,26,0,88,{boss:true,name:'西拉克',speed:1.38,range:1.15,physical:10,attacksPerSecond:.54,
+  ...(!guided?[shoreEnemy('shore-1',strandRoute.exile.x+.8,1,9,{name:'飢餓的屍體',speed:1.36})]:[]),
+  ...crowds.map(([x,y,life],i)=>shoreEnemy('shore-'+(i+2),x,y,life,{name:'溺屍',speed:1.55+(i%3)*.07,physical:3+Math.floor(i/6)})),
+  shoreEnemy(hillockId,x,y,88,{boss:true,name:'西拉克',speed:1.38,range:1.15,physical:10,attacksPerSecond:.54,
    radius:.68,experienceReward:16,goldReward:0,flaskChargeReward:11,attackCooldown:.7})
- ].map(enemy=>regionalEnemy(enemy,openingLevel,{boss:enemy.boss,tutorial:true}));
+ ].map(enemy=>({...regionalEnemy(enemy,openingLevel,{boss:enemy.boss,tutorial:true}),packHome:{x:enemy.x,y:enemy.y}}));
 }
-// Keep defeated enemies defeated: retry cannot duplicate tutorial rewards or reopen Hillock's fight.
+export const awakeHungryCorpse=()=>({...regionalEnemy(shoreEnemy('shore-1',strandRoute.exile.x+.8,1,9,{name:'飢餓的屍體',speed:1.36}),openingLevel,{tutorial:true}),packHome:{x:strandRoute.exile.x+.8,y:1}});
+
 function clearTransientRecovery(player={}){
  const {activeLeech,ghostClock,ghostShrouds,lifeCharging,lifeRechargeStarted,lifeRechargeInterruptedAt,divineShieldHits,recoupEffects,lastAttackHit,flaskHitReadyAt,pendingLifeFlaskCharges,...rest}=player;return rest;
 }
 export function retryBeach(state){
  if(state.zone!=='beach'||!state.dead)return state;
  const survivors=new Set(state.enemies.filter(e=>e.life>0).map(e=>e.id));
- return {...state,dead:false,paused:false,time:0,cooldown:0,skillCooldowns:{},
+ return {...state,dead:false,paused:false,combatVisual:undefined,time:0,cooldown:0,skillCooldowns:{},
   enemies:openingBeach().filter(e=>survivors.has(e.id)),projectiles:[],fields:[],enemyCasts:[],enemyArrows:[],events:[],
   flasks:starterFlasks(),player:{...clearTransientRecovery(state.player),x:0,y:0,life:state.player.maximumLife,
    mana:state.player.maximumMana,energyShield:state.player.maximumEnergyShield??0}};
@@ -43,7 +50,15 @@ export function stepBeach(state,dt,options){
   // The tutorial awards XP without interrupting the route with a reward prompt.
   experienceRequired:null});
  const opened=next.events.some(e=>e.type==='kill'&&e.target===hillockId);
- const x=Math.max(bounds.left,Math.min(bounds.right,next.player.x)),y=Math.max(bounds.top,Math.min(bounds.bottom,next.player.y));
+ if(!opened&&state.strand){
+  const hillock=next.enemies.find(e=>e.id===hillockId&&!e.enraged&&e.life>0&&e.life<=e.maximumLife/2);
+  if(hillock){
+   next.enemies=next.enemies.map(e=>e===hillock?{...e,enraged:true,life:e.maximumLife,attackRange:1.5,
+    attack:{...e.attack,baseDamage:{physical:14},attacksPerSecond:.66}}:e);
+   next.events.push({type:'boss-phase',name:'西拉克拔出胸口的劍'});
+  }
+ }
+ const {x,y}=positionOnStrand(next.player,{tutorialBlocked:!!state.strand?.guided&&!options?.starterSkillReady});
  let gold=next.gold,goldDrops=next.goldDrops;
  if(opened){
   gold+=(goldDrops??[]).reduce((sum,d)=>sum+d.amount,0);goldDrops=[];
@@ -67,7 +82,7 @@ export function beginTrial(state,rules=coastRules,mapMods){
  if(!Number.isSafeInteger(maxActive)||maxActive<1||!Number.isSafeInteger(refillAt)||refillAt<0||refillAt>=maxActive)
   throw new RangeError('Active ceiling must exceed the non-negative refill line');
  return {...state,zone:'trial',time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
-  paused:false,lootChests:[],openedChests:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
+  paused:false,combatVisual:undefined,lootChests:[],openedChests:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
   player:{...clearTransientRecovery(state.player),x:0,y:0},encounter:{...budget,generated:0,arrivals:0,
    duration:rules.duration,maxActive,refillAt,phase:'waves',bossReason:null,heldEnemy:null,
    stageId:rules.id??'coast',stageName:rules.name??'暮光海灘',theme:rules.theme??'coast',

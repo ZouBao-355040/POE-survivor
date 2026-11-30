@@ -77,7 +77,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   target={...target,dots:(e.dots??[]).filter(i=>i.end>time+dt),ignites:(e.ignites??[]).filter(i=>i.end>time+dt)};
   return target.life>0?{...moveToward(target,destination,speed,dt,stop),retreating}:target;
  });
- const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id});};
+ const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
  const env={player,enemies,hit,time:time+dt};
  const fields=[],spawned=[];
  env.spawn=p=>spawned.push(p);
@@ -156,7 +156,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   if(shot.deferred)return shot;
   player=shot.player??player;env.player=player;
   projectiles.push(...(shot.projectiles??[shot.projectile]));
-  events.push({type:'fire',target:aim.id??null,skill:shot.skill,...(options?.manual?{manual:true}:{})});
+  events.push({type:'fire',target:aim.id??null,skill:shot.skill,...(shot.visual?{visual:shot.visual}:{}),...(options?.manual?{manual:true}:{})});
   return shot;
  };
  if(player.life>0&&onFire){

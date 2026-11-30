@@ -1,15 +1,16 @@
 <!doctype html>
 <html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.37">
+<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.38">
 </head><body>
 <canvas aria-label="流亡倖存者戰場"></canvas>
-<header><div class="brand">流亡倖存者 <small>v0.5.37</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="map-open" aria-haspopup="dialog">地圖</button><button id="gear-open" aria-haspopup="dialog">背包</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
+<header><div class="brand">流亡倖存者 <small>v0.5.38</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="map-open" aria-haspopup="dialog">地圖</button><button id="gear-open" aria-haspopup="dialog">背包</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
 <section class="meters" aria-label="角色資源"><div class="meter-side"><label>生命<progress id="life" max="1" value="1"></progress><span id="life-num"></span></label><div id="flask-life" class="flask flask-life" title="小型生命藥劑 · 充能滿時使用">紅水 21/21</div></div><div class="meter-side"><label>魔力<progress id="mana" max="1" value="1"></progress><span id="mana-num"></span></label><div id="flask-mana" class="flask flask-mana" title="小型魔力藥劑 · 充能滿時使用">藍水 24/24</div></div></section>
 <div id="es-meter" hidden></div>
 <div id="gold-hud" aria-label="持有金幣">金幣 0</div>
 <div id="field-loot" hidden></div>
 <div id="flask-belt-hud" aria-label="藥劑充能" hidden><span id="flask-slot-1" class="flask"></span><span id="flask-slot-2" class="flask"></span><span id="flask-slot-3" class="flask"></span><span id="flask-slot-4" class="flask"></span><span id="flask-slot-5" class="flask"></span></div>
+<dialog id="landscape-prompt" aria-label="橫向遊玩提示" hidden><span class="landscape-symbol" aria-hidden="true">↻</span><strong>請把手機轉橫</strong><p>橫向遊玩較好移動與出手。轉回橫向前，戰鬥會暫停。</p><button id="landscape-fullscreen" type="button">切換全螢幕</button></dialog>
 <div id="hint">拖曳移動 · 按攻擊出手</div>
 <div id="combat-pad" hidden>
  <div id="move-stick" aria-hidden="true"><span id="move-stick-knob"></span></div>
@@ -29,7 +30,7 @@
 <div id="zone-objective" hidden></div>
 <section id="boss-hud" aria-label="頭目生命" hidden><div><strong id="boss-label"></strong><span id="boss-hp"></span></div><progress id="boss-meter" aria-label="頭目生命條" max="1" value="1"></progress></section>
 <div id="route-actions"><button id="trial-plaque" hidden>啟動試煉石碑</button><button id="branch-entry" hidden>進入支線</button><button id="branch-return" hidden>返回主路</button><button id="waypoint-entry" hidden>啟用傳送之陣</button><button id="beach-retry" hidden>從岩灘重試 · 保留戰利品</button><button id="return-town" hidden>返回獅眼守望</button><button id="next-zone" hidden>下一張圖</button></div>
-<div id="loot-actions"><button id="loot-chest-open" hidden>開啟戰利品寶箱</button><div id="ground-pickup" hidden></div></div>
+<div id="loot-actions"><button id="strand-weapon" hidden>拾取並裝備粗製弓</button><button id="strand-exile" hidden>查看受傷的流亡者</button><button id="strand-chest" hidden>打開大箱子</button><button id="loot-chest-open" hidden>開啟戰利品寶箱</button><div id="ground-pickup" hidden></div></div>
 <button id="town-entry" class="town-entry" hidden>進入獅眼守望</button>
 <section id="town" class="town-screen" aria-label="獅眼守望" hidden>
  <div class="town-banner"><small>第一章 · 安全區</small><h1>獅眼守望</h1><p>靠岸的避風處。整理好再繼續上路。</p><p id="opening-loot"></p><p id="town-loot"></p><p id="chapter-status"></p></div>
@@ -48,7 +49,7 @@
 <dialog id="town-dialog" aria-label="城鎮服務"></dialog>
 <dialog id="guide-choice" aria-labelledby="guide-choice-title">
  <h2 id="guide-choice-title">你在絕望岩灘醒來了</h2>
- <p>開局穿著武器與胸甲，只能普攻。背包有主動寶石；先裝進插槽，再點選要用的寶石。按下攻擊鍵時，角色會自動選目標。</p>
+ <p>沿著海岸撿起武器、查看受傷的流亡者，再尋找掉落的寶石。按下攻擊鍵時，角色會自動選目標。</p>
  <p>開局角色：<strong id="campaign-character">遊俠</strong></p>
  <p id="checkpoint-start-message" class="muted" hidden></p>
  <div class="button-row"><button id="start-guide">要教學</button><button id="skip-guide">跳過教學</button><button id="resume-checkpoint" hidden>繼續遊戲</button><button id="replace-checkpoint" hidden>重新開始</button></div>
@@ -60,5 +61,5 @@
 </dialog>
 <dialog id="gem-panel" aria-labelledby="gem-title"></dialog>
 <noscript>請開啟 JavaScript 才能玩。</noscript>
-<script type="module" src="./releases/v0.5.37/play.mjs"></script>
+<script type="module" src="./releases/v0.5.38/play.mjs"></script>
 </body></html>

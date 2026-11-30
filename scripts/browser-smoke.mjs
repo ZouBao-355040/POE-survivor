@@ -34,7 +34,19 @@ async function visit({width,height,mobile,saved=false}){
   await el('status').filter({hasText:'絕望岩灘'}).waitFor();
   assert.equal(await el('manual-skill').textContent(),'普通攻擊');
   await el('flask-slot-1').filter({hasText:'21／21'}).waitFor();
+  await click(el('strand-weapon'));
+  await page.clock.install();
+  await page.keyboard.down('ArrowRight');
+  await page.clock.runFor(860);
+  await page.keyboard.up('ArrowRight');
+  const skillDrop=btn('撿取 燃燒箭矢');
+  for(let i=0;i<22&&!await skillDrop.isVisible();i++){
+   await click(el('manual-skill'));
+   await page.clock.runFor(380);
+  }
+  await click(skillDrop);
   await click(el('gear-open'));
+  assert.ok((await bag.locator('svg use').first().getAttribute('href')).includes('item-atlas.svg'));
   assert.equal(await bag.getAttribute('data-gem-edit'),'false');
   await click(btn('調整寶石',bag));
   await click(btn('燃燒箭矢',bag));

@@ -1,7 +1,7 @@
 // Deterministic engine run using actual gems, movement, cooldowns, enemies and loot.
 // This is a scripted route and kiting baseline, not a human clear time or mobile FPS test.
 import {actOne,sideAreas} from '../engine/act-one.mjs';
-import {beginExploration,openingBeach,stepBeach,stepTrial,canEnterTown} from '../engine/campaign.mjs';
+import {beginExploration,openingBeach,gate,stepBeach,stepTrial,canEnterTown} from '../engine/campaign.mjs';
 import {actOneQuests,questState,trackQuestEvents,turnInQuest} from '../engine/act-one-quests.mjs';
 import {newTownServices,emptyBattleLoot,queueBattleLoot,queueTrialLoot,claimBattleLoot,addGear,equipGear,equippedSocketLayout} from '../engine/town-services.mjs';
 import {rangerHooks} from '../engine/ranger.mjs';
@@ -22,7 +22,7 @@ let town=newTownServices({starter:true,individualSockets:true,canonical:true});
 inventory.setLayout(equippedSocketLayout(town));
 for(const id of ['burning-arrow','momentum'])inventory.acquire(gemById.get(id));
 inventory.equip('burning-arrow','weapon',0);inventory.equip('momentum','weapon',1);inventory.select('burning-arrow');
-let state={zone:'beach',routeIndex:0,time:0,progression:{level:1,characterClass:'Ranger'},quests:{flags:[],claimed:[]},gold:0,pendingLoot:emptyBattleLoot(),
+let state={zone:'beach',strand:{weapon:true,exile:true,firstGem:true,support:true},routeIndex:0,time:0,progression:{level:1,characterClass:'Ranger'},quests:{flags:[],claimed:[]},gold:0,pendingLoot:emptyBattleLoot(),
  flasks:starterFlasks(),enemies:openingBeach(),projectiles:[],
  player:{x:0,y:0,gearActive:true,speed:4,attackRange:12,life:70,maximumLife:70,mana:58,maximumMana:58,energyShield:0,accuracy:90,evasion:15,defence:{}}};
 const move=(a,b)=>({x:b.x-a.x,y:b.y-a.y}),distance=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y);
@@ -93,7 +93,7 @@ function run(area=null){
   let objective=area?(e.questItem&&!e.questItem.taken?e.questItem:
    e.glyphs.find(g=>!g.taken)??
    (area.id==='ship-graveyard'&&e.fairgravesAvailable&&!e.fairgravesSeen?e.fairgravesPosition:null)??
-   (e.fullClear?(e.packs[0]??foe):null)??e.exit):{x:30,y:0};
+   (e.fullClear?(e.packs[0]??foe):null)??e.exit):gate;
   let direction=move(p,objective);
   if(foe&&distance(p,foe)<12){
    const d=distance(p,foe);

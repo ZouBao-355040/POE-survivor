@@ -1,3 +1,4 @@
+import {strandEdges} from './engine/twilight-strand.mjs';
 // The art layer only: anchors, hitboxes, movement, and damage stay in the combat engine.
 const ranger=[
  '.....KKKK.......','....KLLLLK......','...KLHHHHLK.....','...KLHSSSHK..K..',
@@ -36,7 +37,7 @@ const palettes={
  toxin:{H:'#799065',S:'#bac48a',I:'#f2edbe',L:'#a2b37a',D:'#495c46',C:'#949665'},
  dead:{H:'#6b666e',S:'#918388',I:'#38323a',L:'#777178',D:'#4c444b',C:'#655b63',B:'#817876',A:'#aea2a0'},
 };
-export function actorPixelSize(scale,actor){return Math.max(1,Math.round(scale*(actor.boss?2.30:actor.isPlayer?1.48:.93)/16));}
+export function actorPixelSize(scale,actor){return Math.max(1,Math.round(scale*(actor.boss?2.45:actor.isPlayer?1.84:1.25)/16));}
 export const coastArtFiles=Object.freeze({
  coast:'daylight-shore.webp',ranger:'ranger.png',drowned:'drowned.png',crab:'crab.png',gatekeeper:'gatekeeper.png',
 });
@@ -46,7 +47,7 @@ export function registerCoastArt(key,image){
 }
 const actorArtKey=a=>a.isPlayer?'ranger':a.boss?'gatekeeper':a.family==='crab'?'crab':(!a.family||a.family==='chaser'||a.family==='cannibal')?'drowned':null;
 export function pixelActorBounds(x,y,scale,actor){
- const kind=actorArtKey(actor),image=art[kind];
+ const kind=actorArtKey(actor),image=actor.detailed?art[kind]:null;
  if(!image){
   const pixel=actorPixelSize(scale,actor);
   return {x:Math.round(x-8*pixel),y:Math.round(y-(actor.isPlayer?12:11)*pixel),w:pixel*16,h:pixel*15};
@@ -56,7 +57,7 @@ export function pixelActorBounds(x,y,scale,actor){
  return {x:Math.round(x-w/2),y:foot-h,w,h};
 }
 export function pixelActor(ctx,x,y,scale,actor,time,moving){
- const image=art[actorArtKey(actor)];
+ const image=actor.detailed?art[actorArtKey(actor)]:null;
  if(image){
   const b=pixelActorBounds(x,y,scale,actor),bob=moving?Math.floor(time*8)%2:0;
   const shadow=Math.round(b.w*.30),foot=b.y+b.h;
@@ -77,7 +78,9 @@ export function pixelActor(ctx,x,y,scale,actor,time,moving){
  const palette=palettes[!isPlayer&&actor.frozenUntil>time?'frozen':!isPlayer&&actor.ignites?.length?'fire':!isPlayer&&actor.dots?.length?'toxin':base];
  const pixel=actorPixelSize(scale,actor);
  const step=moving?Math.floor(time*9)%2:0, flipped=isPlayer&&actor.facingX<-.01;
- const ox=Math.round(x-pixel*8),oy=Math.round(y-pixel*(isPlayer?12:11))-step;
+ const recoil=actor.strike?Math.max(0,1-(time-actor.strike.at)/.21):0;
+ const ox=Math.round(x-pixel*8-(actor.strike?.dx??0)*pixel*2*recoil),oy=Math.round(y-pixel*(isPlayer?12:11))-step;
+ const stride=moving?(Math.floor(time*8)%2===0?1:-1):0;
  ctx.fillStyle='#0d111530';ctx.fillRect(ox+3*pixel,Math.round(y)+pixel*2,pixel*10,pixel*2);
  for(let row=0;row<shape.length;row++){
   const line=shape[row];let from=0;
@@ -85,7 +88,9 @@ export function pixelActor(ctx,x,y,scale,actor,time,moving){
    const code=line[from];let to=from+1;while(line[to]===code)to++;
    if(code!=='.'){
     ctx.fillStyle=code==='K'?ink:palette[code]??palettes[base][code]??'#a9aa87';
-    ctx.fillRect(ox+(flipped?16-to:from)*pixel,oy+row*pixel,(to-from)*pixel,pixel);
+    const footOffset=row>=10&&code!=='B'&&code!=='A'?stride*(from<8?pixel:-pixel):0;
+    const lean=row<9?Math.round((actor.strike?.dx??0)*recoil*pixel):0;
+    ctx.fillRect(ox+(flipped?16-to:from)*pixel+lean,oy+row*pixel+footOffset,(to-from)*pixel,pixel);
    }
    from=to;
   }
@@ -131,8 +136,27 @@ function illustratedShore(ctx,w,h,p,scale,theme){
  }
  ctx.restore();
 }
-export function pixelGround(ctx,{width:w,height:h,player:p,scale,zone,theme,time}){
- if(art.coast&&(zone==='beach'||theme==='coast')){illustratedShore(ctx,w,h,p,scale,theme);return;}
+export function pixelGround(ctx,{width:w,height:h,player:p,scale,zone,theme,time,useIllustration=true}){
+ if(useIllustration&&art.coast&&(zone==='beach'||theme==='coast')){illustratedShore(ctx,w,h,p,scale,theme);ctx.fillStyle='#30252928';ctx.fillRect(0,0,w,h);return;}
+ if(zone==='beach'){
+  // Chunky beach terrain, clipped by the same world boundary as the player.
+  const step=Math.max(6,Math.round(scale*.72)),camx=w/2-p.x*scale,camy=h/2-p.y*scale;
+  const ix=Math.floor(-camx/step),jx=Math.ceil((w-camx)/step),iy=Math.floor(-camy/step),jy=Math.ceil((h-camy)/step);
+  const sand=['#a47f52','#a98455','#ac895b','#a58156'],stone=['#484745','#51514c','#57564c','#4b5444'],sea=['#27575d','#2d6467','#306a6e','#285d62'];
+  for(let i=ix;i<=jx;i++){
+   const edge=strandEdges((i+.5)*step/scale);
+   const land=camy+edge.north*scale,water=camy+edge.south*scale;
+   for(let j=iy;j<=jy;j++){
+    const x=Math.floor(camx+i*step),y=Math.floor(camy+j*step),r=grain(i,j),cy=y+step/2;
+    const color=cy<land?stone:cy>water?sea:sand;
+    ctx.fillStyle=color[(r>>>8)&3];ctx.fillRect(x,y,step,step);
+    const px=Math.max(1,Math.floor(step/4));
+    if(cy>=water&&cy<water+step*1.65){ctx.fillStyle=r%3?'#78a4a3':'#a8c7b8';ctx.fillRect(x,y+px,step,px);}
+    else if(r%7===0){ctx.fillStyle=cy<land?'#66635b':cy>water?'#3d7775':'#b39366';ctx.fillRect(x+px,y+px,px*(2+r%2),px);}
+   }
+  }
+  return;
+ }
  const colors=terrains[zone==='beach'||zone==='town'?zone:theme]??terrains.default;
  const shoreline=zone==='beach'?5.1:theme==='coast'?9:Infinity;
  const shore=Math.round(h/2+(shoreline-p.y)*scale);

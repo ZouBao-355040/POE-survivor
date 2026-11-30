@@ -34,7 +34,8 @@ const document={createElement:n=>new Element(n),createElementNS:(_,n)=>new Eleme
  querySelector:s=>s==='canvas'?mapCanvas:s.startsWith('#')?ids.get(s.slice(1))??null:slots.get(s.match(/="([^"]+)"/)?.[1])??null,
 };
 const storage=new Map();
-Object.assign(globalThis,{document,devicePixelRatio:1,window:{addEventListener:nop},addEventListener:(type,f)=>(keys[type]??=[]).push(f),matchMedia:()=>({matches:false}),
+let coarsePortrait=process.argv.includes('--portrait');let orientationChanged;
+Object.assign(globalThis,{document,devicePixelRatio:1,window:{addEventListener:nop},addEventListener:(type,f)=>(keys[type]??=[]).push(f),matchMedia:query=>({get matches(){return query.includes('pointer: coarse')&&coarsePortrait;},addEventListener:(name,f)=>{orientationChanged=f;}}),
  requestAnimationFrame:f=>frames.push(f),Image:class{},fetch:async()=>({ok:false}),
  localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)}});
 const savedTown=process.argv.includes('--town');
@@ -98,20 +99,56 @@ if(savedTown){
 
  process.exit(0);
 }
-id('skip-guide').onclick();
+if(coarsePortrait){
+ assert.ok(id('landscape-prompt').open);
+ coarsePortrait=false;orientationChanged();
+ assert.equal(id('landscape-prompt').open,false);
+ id('skip-guide').onclick();render();
+ coarsePortrait=true;orientationChanged();
+ assert.ok(id('landscape-prompt').open);
+ const still=id('status').textContent;
+ for(let i=0;i<80;i++)render();
+ assert.equal(id('status').textContent,still);
+ coarsePortrait=false;orientationChanged();
+ assert.equal(id('landscape-prompt').open,false);
+ for(let i=0;i<80;i++)render();
+ assert.notEqual(id('status').textContent,still);
+ console.log('Phone portrait pauses combat and rotation resumes it.');process.exit(0);
+}
+const guideTest=process.argv.includes('--guide');
+id(guideTest?'start-guide':'skip-guide').onclick();
 render();
 assert.match(id('status').textContent,/絕望岩灘.*區域 Lv.1/);
+const move=(key,down)=>(keys[down?'keydown':'keyup']??[]).forEach(f=>f({code:key,key,preventDefault:nop}));
+const attackTick=()=>{id('manual-skill').onclick();render();};
+const ground=id('ground-pickup');
+const findPickup=name=>!ground.hidden&&ground.flatten().find(n=>n.textContent==='撿取 '+name);
+const bow=id('strand-weapon');assert.equal(bow.hidden,false);bow.onclick();render();
+move('ArrowRight',true);
+for(let i=0;i<165&&!findPickup('燃燒箭矢');i++){
+ const exile=id('strand-exile');if(guideTest&&!exile.hidden)exile.onclick();
+ attackTick();
+}
+move('ArrowRight',false);
+assert.ok(findPickup('燃燒箭矢'),id('status').textContent);
+findPickup('燃燒箭矢').onclick();render();
+if(guideTest){assert.ok(id('gem-panel').open);assert.match(id('gem-panel').flatten().map(x=>x.textContent).join(' '),/調整寶石/);}
+
 if(fieldTest){
- const chest=id('loot-chest-open'),ground=id('ground-pickup');
- const move=(key,down)=>(keys[down?'keydown':'keyup']??[]).forEach(f=>f({code:key,key,preventDefault:nop}));
+ const chest=id('loot-chest-open'),side=id('strand-chest');
+ let visited=false;
  move('ArrowRight',true);
- for(let i=0;i<1200&&chest.hidden;i++){
-  if(i===370)move('ArrowRight',false);
-  if(i===660)move('ArrowLeft',true);
-  if(i===930){move('ArrowLeft',false);move('ArrowRight',true);}
-  id('manual-skill').onclick();render();
+ for(let i=0;i<2200&&chest.hidden;i++){
+  if(i===920)move('ArrowRight',false);
+  if(i===1200)move('ArrowLeft',true);
+  if(i===1400){move('ArrowLeft',false);move('ArrowRight',true);}
+  if(!visited&&!side.hidden){
+   visited=true;side.onclick();const gem=findPickup('動量輔助');assert.ok(gem);gem.onclick();
+  }
+  attackTick();
  }
  move('ArrowLeft',false);move('ArrowRight',false);
+ assert.ok(visited,'the halfway chest is reachable and provides its support gem');
  assert.equal(chest.hidden,false,id('status').textContent+' '+id('toast').textContent);
  const gold=()=>Number(id('gold-hud').textContent.split(' ').at(-1));
  const before=gold();
@@ -131,9 +168,10 @@ if(fieldTest){
  console.log('Actual entry loop: defeated Hillock, opened chest, credited gold, inspected, picked up, and dropped gear.');
  process.exit(0);
 }
-id('gear-open').onclick();
+if(!id('gem-panel').open)id('gear-open').onclick();
 const bag=id('gem-panel'),find=(el,fn)=>el.flatten().find(fn);
 assert.equal(bag.dataset.gemEdit,'false');
+assert.ok(bag.flatten().some(n=>String(n.attrs.href??'').includes('item-atlas.svg')));
 const byLabel=(el,text)=>find(el,n=>n.attrs['aria-label']===text);
 byLabel(bag,'燃燒箭矢').onclick();
 assert.ok(byLabel(bag,'武器第 1 個空插槽').disabled);
