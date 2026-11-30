@@ -1,3 +1,4 @@
+import {validBaseSocketGroups} from './socket-roll.mjs';
 import {equipmentCore} from './player-loadout.mjs';
 import {flaskSlotIds} from './flask-equipment.mjs';
 import {itemBase,activeEquipment} from './equipment-bases.mjs';
@@ -89,6 +90,7 @@ export function decodeCheckpoint(raw,runningBuild){
    if(g.socketGroups!==undefined){
     only(Array.isArray(g.socketGroups)&&g.socketGroups.length<=(supportedSocketSlots[g.slot]??0)&&g.socketGroups.every(n=>integer(n,1,6))
      &&g.socketGroups.reduce((sum,n)=>sum+n,0)<=(itemBase(g)?.id==='Ring15'?1:itemBase(g)?itemBase(g).socketCap??0:supportedSocketSlots[g.slot]??0));
+    if(itemBase(g))only(validBaseSocketGroups(itemBase(g),g.itemLevel??1,g.socketGroups));
     item.socketGroups=[...g.socketGroups];
    }
 

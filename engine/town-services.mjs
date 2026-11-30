@@ -1,3 +1,4 @@
+import {rollSocketGroups,socketCapacity} from './socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint} from './flask-equipment.mjs';
 import {availableBases,itemBase,baseImplicits,baseDefenceFor} from './equipment-bases.mjs';
 import {randomCurrency,creditCurrency,currencyDrop} from './currency.mjs?v=0.5.5';
@@ -47,21 +48,24 @@ export function withIndividualSockets(item,individualSockets){
  if(!individualSockets||item.socketGroups)return item;
   const b=itemBase(item);
  if(b?.id==='Ring15')return {...item,socketGroups:[1]};
- const cap=Math.min(b?b.socketCap??0:supportedSocketSlots[item.slot]??0,b?(item.itemLevel??1)<2?2:3:(item.itemLevel??1)<8?3:(item.itemLevel??1)<13?4:6);
+ const cap=b?socketCapacity(b,item.itemLevel??1):Math.min(supportedSocketSlots[item.slot]??0,(item.itemLevel??1)<8?3:(item.itemLevel??1)<13?4:6);
  const seed=item.value+(item.itemLevel??1);
  const count=cap?seed%(cap+1):0;
  const chain=count>1?1+Math.floor(seed/3)%count:count;
  return {...item,socketGroups:[...(chain?[chain]:[]),...Array(count-chain).fill(1)]};
 }
 function sample(random){const n=random();if(!(n>=0&&n<1))throw new RangeError('無效擲骰');return n;}
-export function gearBlueprint(slot,random,rank,itemLevel=3,{canonical=false,filter}={}){
+export function gearBlueprint(slot,random,rank,itemLevel=3,{canonical=false,filter,legacySockets=false}={}){
  const rarity=slot==='flask'?'普通':['普通','魔法','稀有'][rank];
  if(canonical||slot==='offhand'){
   const pool=availableBases(slot,itemLevel,filter),base=pool[Math.floor(sample(random)*pool.length)];
   if(!base)return null;
-  const cap=Math.min(base.socketCap??0,itemLevel<2?2:3),count=base.id==='Ring15'?1:cap?1+Math.floor(sample(random)*cap):0;
-  const linked=count>1?1+Math.floor(sample(random)*count):count;
-  const socketGroups=linked?[linked,...Array(count-linked).fill(1)]:[];
+  let socketGroups;
+  if(legacySockets){
+   const cap=Math.min(base.socketCap??0,itemLevel<2?2:3),count=base.id==='Ring15'?1:cap?1+Math.floor(sample(random)*cap):0;
+   const linked=count>1?1+Math.floor(sample(random)*count):count;
+   socketGroups=linked?[linked,...Array(count-linked).fill(1)]:[];
+  }else socketGroups=rollSocketGroups(base,itemLevel,random);
   return rollGearAffixes({baseId:base.id,slot,name:base.name,rarity,value:0,itemLevel,socketGroups,baseDefence:baseDefenceFor(base,random)},random);
  }
  const baseIndex=Math.floor(sample(random)*3),name=gearNames[slot][baseIndex];

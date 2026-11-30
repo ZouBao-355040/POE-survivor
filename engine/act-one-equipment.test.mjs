@@ -17,7 +17,7 @@ const basePlayer={life:70,maximumLife:70,mana:58,maximumMana:58,x:0,y:0,speed:4,
 const progression={characterClass:'Ranger',level:10,experience:0,passivePoints:9,pendingChoices:0};
 const item=(id)=>{
  const b=equipmentBases.get(id);
- return {baseId:id,slot:b.slot,name:b.name,value:0,rarity:'普通',itemLevel:Math.max(1,b.requirements.level),socketGroups:[]};
+ return {baseId:id,slot:b.slot,name:b.name,value:0,rarity:'普通',itemLevel:Math.max(1,b.requirements.level),socketGroups:b.socketCap||b.id==='Ring15'?[1]:[]};
 };
 function add(town,id,slot){
  const out=addGear(town,item(id));return {...out,town:equipGear(out.town,out.item.id,slot)};

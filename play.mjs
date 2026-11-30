@@ -1,3 +1,4 @@
+import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,offhandMatches,activeEquipment} from './engine/equipment-bases.mjs';
 import {firstTown,normalizeLastTown,lastTownName,rememberTown} from './engine/town-portal.mjs';
@@ -705,7 +706,7 @@ function gearLabel(g,{detail=false}={}){
   if(base.sourceImplicit)caption.append(div('底材固有：'+base.sourceImplicit+(knownImplicitPending(g)?'（效果尚未接入）':''),'muted'));
   if(g.id&&wornSlot(townItems,g.id)&&!Object.values(state.player.activeEquipment??{}).includes(g.id))caption.append(div('目前不符合裝備條件，效果停用','shop-lock'));
  }
- if(detail&&g.itemLevel)caption.append(div('物品等級 '+g.itemLevel+(g.socketGroups?.length?' · 插槽 '+g.socketGroups.join('／'):''),'muted'));
+ if(detail&&g.itemLevel)caption.append(div('物品等級 '+g.itemLevel+(g.socketGroups?' · '+socketSummary(g.socketGroups)+(itemBase(g)&&socketCapacity(itemBase(g),g.itemLevel)?'（此底材與物品等級最多 '+socketCapacity(itemBase(g),g.itemLevel)+' 孔）':''):''),'muted'));
  if(detail&&g.dropArea)caption.append(div('掉落：'+g.dropArea+' · '+g.dropSource,'muted'));
  if(detail)caption.append(div([itemAffix(g),...gearDefenceLabel(g),...(g.affixes??[]).map(affixText)].join(' · '),'muted'));
  card.append(gearIcon(g),caption);return card;

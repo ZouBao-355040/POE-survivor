@@ -12,12 +12,12 @@ const offerIds=Array.from({length:count},(_,i)=>String(i));
 export function normalizeVendorStock(value,level=100){
  if(value?.catalog!==5||!Number.isSafeInteger(value?.seed)||value.seed<0||value.seed>0xffffffff||
   !Number.isSafeInteger(value.level)||value.level<1||value.level>level||!Array.isArray(value.sold))return undefined;
- return {catalog:5,seed:value.seed,level:value.level,sold:offerIds.filter(id=>value.sold.includes(id))};
+ return {catalog:5,socketRules:value.socketRules===2?2:1,seed:value.seed,level:value.level,sold:offerIds.filter(id=>value.sold.includes(id))};
 }
 export function initVendorStock(town,level,random=Math.random){
  if(town.vendorStock?.level===level)return town;
  const seed=town.vendorStock?.seed??Math.floor(random()*2**32);
- return {...town,vendorStock:{catalog:5,seed,level,sold:[]}};
+ return {...town,vendorStock:{catalog:5,socketRules:2,seed,level,sold:[]}};
 }
 function stream(seed){
  let x=seed;
@@ -34,7 +34,7 @@ export function vendorOffers(town,npc){
   const random=stream(ledger.seed^Math.imul(ledger.level,2654435761)^Math.imul(i+1,2246822519));
   const rank=random()<.32?1:0;
      const flaskRow=i-(all.length-3);
-  const item=gearBlueprint(slot,random,rank,itemLevel,{canonical:true,filter:b=>{
+  const item=gearBlueprint(slot,random,rank,itemLevel,{canonical:true,legacySockets:ledger.socketRules!==2,filter:b=>{
    if(slot==='flask')return flaskRow===0?b.resource==='life':flaskRow===1?b.resource==='mana':['hybrid','utility'].includes(b.resource)||itemLevel<4;
    return slot!=='weapon'||(npc==='nessa'?b.family==='Wand':i===0?b.family==='Bow':b.family!=='Wand');
   }});

@@ -99,6 +99,21 @@ const terrains={
  prison:['#56505d','#746b7b','#48434e','#8e8296'],default:['#555f58','#76817a','#474f49','#909a90'],
 };
 function grain(i,j){return (Math.imul(i,2654435761)^Math.imul(j,1597334677))>>>0;}
+function shoreEdge(ctx,image,x,dx,y,dy,h,above){
+ // Continue the terrain at native pixel scale. Mirroring the first strip
+ // against the original edge avoids the seam without stretching a scanline.
+ const strip=Math.max(2,Math.round(image.height*(above?.22:.085)));
+ const size=Math.max(1,Math.round(dy*strip/image.height)),sy=above?0:image.height-strip;
+ const edge=above?y:y+dy;
+ const count=Math.max(0,Math.ceil((above?edge:h-edge)/size));
+ for(let i=0;i<count;i++){
+  const at=above?edge-(i+1)*size:edge+i*size;
+  if(at>=h||at+size<=0)continue;
+  if(i%2===0){ctx.save();ctx.translate(0,2*at+size);ctx.scale(1,-1);}
+  ctx.drawImage(image,0,sy,image.width,strip,x,at,dx,size);
+  if(i%2===0)ctx.restore();
+ }
+}
 function illustratedShore(ctx,w,h,p,scale,theme){
  const image=art.coast,x0=w/2+(-8-p.x)*scale;
  const heightWorld=23.5,widthWorld=47,topWorld=(theme==='coast'?9:5.1)-heightWorld*.82;
@@ -109,9 +124,9 @@ function illustratedShore(ctx,w,h,p,scale,theme){
   if(dx<=0)continue;
   ctx.save();
   if(i%2!==0){ctx.translate(x*2+dx,0);ctx.scale(-1,1);}
-  if(y>0)ctx.drawImage(image,0,0,image.width,1,x,0,dx,y);
+  if(y>0)shoreEdge(ctx,image,x,dx,y,dy,h,true);
   ctx.drawImage(image,x,y,dx,dy);
-  if(y+dy<h)ctx.drawImage(image,0,image.height-1,image.width,1,x,y+dy,dx,h-y-dy);
+  if(y+dy<h)shoreEdge(ctx,image,x,dx,y,dy,h,false);
   ctx.restore();
  }
  ctx.restore();
