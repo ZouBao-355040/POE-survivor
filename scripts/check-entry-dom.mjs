@@ -50,7 +50,7 @@ if(savedTown){
 }
 const fieldTest=process.argv.includes('--field');
 if(fieldTest) Math.random=()=>.36;
-await import('../play.mjs');
+await import(process.env.GAME_RELEASE?'../releases/'+process.env.GAME_RELEASE+'/play.mjs':'../play.mjs');
 const id=name=>ids.get(name);
 let clock=performance.now();
 function render(){assert.ok(frames.length,'animation stopped');clock+=20;frames.shift()(clock);assert.notEqual(id('status').textContent,'引擎錯誤');}

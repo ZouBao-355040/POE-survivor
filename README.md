@@ -115,3 +115,6 @@ node scripts/browser-smoke.mjs
 - 113 種常規早期裝備基底、10 款第一章藥劑；基底關聯可出詞綴、等級與力量／敏捷／智慧限制、武器類型和副手相容性。五格藥劑欄採滿充能自動使用。
 - 基底資料參考 [Path of Building 的原版基底資料](https://github.com/PathOfBuildingCommunity/PathOfBuilding/tree/dev/src/Data/Bases)，第一章基本詞綴為本遊戲的平衡版本；特殊詞綴及部分本體固有效果未接入會標示。未實作天賦也明確標示。第二章未開放。
 - `node scripts/check-entry-dom.mjs --field`、`--town` 與 `node scripts/check-exploration-campaign.mjs` 可跑入口操作和第一章探索回歸。
+
+### v0.5.36：修正公開版快取
+新版 HTML 使用獨立版本目錄載入引擎，避免瀏覽器把新版畫面與舊版模組混用。建立後續版本請先更新版本號及入口，再執行 `node scripts/build-browser-release.mjs`。
