@@ -10,4 +10,4 @@ for(const entry of ['pixel-art.mjs','talent-ui.mjs','item-art.mjs'])cpSync(file(
 const play=readFileSync(file('play.mjs'),'utf8').replace("new URL('./version.json',import.meta.url)","new URL('../../version.json',import.meta.url)")
  .replace(/gear-icons\.svg\?v=[^#']+/, 'gear-icons.svg?v='+buildVersion);
 writeFileSync(dest('play.mjs'),play);
-cpSync(file('assets/coast-art'),dest('assets/coast-art'),{recursive:true});
+cpSync(file('assets'),dest('assets'),{recursive:true});
