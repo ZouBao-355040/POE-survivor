@@ -1,5 +1,5 @@
 import {strandRoute,strandEdges,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
-import {itemVisual,itemSlotVisual} from './item-art.mjs';
+import {itemVisual,itemSlotVisual,itemPngUrl} from './item-art.mjs';
 import {combatVisuals,drawStrike,drawReadableProjectile,drawHitCue} from './engine/combat-visuals.mjs';
 import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
@@ -717,7 +717,16 @@ function gearIcon(g,emptySlot){
  svg.classList.add('gear-icon');svg.setAttribute('aria-hidden','true');svg.dataset.rarity=g?.rarity??'普通';
  const icon=g?itemVisual(g):itemSlotVisual(emptySlot);svg.dataset.empty=String(!g);
  const use=document.createElementNS(svg.namespaceURI,'use');
- use.setAttribute('href','./assets/item-atlas.svg?v='+buildVersion+'#'+icon.id);svg.append(use);return svg;
+ use.setAttribute('href','./assets/item-atlas.svg?v='+buildVersion+'#'+icon.id);svg.append(use);
+ if(g){
+  const png=document.createElementNS(svg.namespaceURI,'image');
+  png.setAttribute('width','100%');png.setAttribute('height','100%');
+  png.style.imageRendering='pixelated';
+  const bitmap=new Image();
+  bitmap.onload=()=>{png.setAttribute('href',bitmap.src);use.remove();svg.append(png);};
+  bitmap.src=itemPngUrl(g);
+ }
+ return svg;
 }
 function gearLabel(g,{detail=false}={}){
  const card=div('','gear-label'),caption=div('','gear-copy');
