@@ -45,19 +45,30 @@ const art={};
 export function registerCoastArt(key,image){
  if(Object.hasOwn(coastArtFiles,key)&&image?.width>0&&image?.height>0)art[key]=image;
 }
-const actorArtKey=a=>a.isPlayer?'ranger':a.boss?'gatekeeper':a.family==='crab'?'crab':(!a.family||a.family==='chaser'||a.family==='cannibal')?'drowned':null;
+const actorArtKey=a=>a.isPlayer?'ranger':a.boss?'gatekeeper':a.family==='crab'?'crab':(!a.family||a.family==='chaser'||a.family==='cannibal')?'drowned':String(a.family);
+const requested=new Set();
+function actorImage(actor){
+ const key=actorArtKey(actor);
+ if(!art[key]&&!requested.has(key)&&typeof Image!=='undefined'&&/^[a-z0-9-]+$/i.test(key)){
+  requested.add(key);
+  const image=new Image();
+  image.onload=()=>{if(image.naturalWidth>0)art[key]=image;};
+  image.src=new URL('./assets/coast-art/'+key+'.png',import.meta.url).href;
+ }
+ return art[key];
+}
 export function pixelActorBounds(x,y,scale,actor){
- const kind=actorArtKey(actor),image=actor.detailed?art[kind]:null;
+ const kind=actorArtKey(actor),image=actorImage(actor);
  if(!image){
   const pixel=actorPixelSize(scale,actor);
   return {x:Math.round(x-8*pixel),y:Math.round(y-(actor.isPlayer?12:11)*pixel),w:pixel*16,h:pixel*15};
  }
- const h=Math.max(16,Math.round(scale*({ranger:2.05,drowned:1.65,crab:1.10,gatekeeper:2.93}[kind])));
+ const h=Math.max(16,Math.round(scale*({ranger:2.05,drowned:1.65,crab:1.10,gatekeeper:2.93}[kind]??1.65))));
  const w=Math.round(h*image.width/image.height),foot=Math.round(y+scale*.33);
  return {x:Math.round(x-w/2),y:foot-h,w,h};
 }
 export function pixelActor(ctx,x,y,scale,actor,time,moving){
- const image=actor.detailed?art[actorArtKey(actor)]:null;
+ const image=actorImage(actor);
  if(image){
   const b=pixelActorBounds(x,y,scale,actor),bob=moving?Math.floor(time*8)%2:0;
   const shadow=Math.round(b.w*.30),foot=b.y+b.h;
