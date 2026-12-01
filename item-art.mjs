@@ -40,3 +40,9 @@ export function itemVisual(item){
  }
  return itemSlotVisual(key);
 }
+
+// PNG paths are relative to the versioned runtime, not the page URL.
+export function itemPngUrl(item){
+ const {id}=itemVisual(item);
+ return new URL('./assets/items/'+id+'.png',import.meta.url).href;
+}
