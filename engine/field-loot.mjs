@@ -24,6 +24,7 @@ export function gearChangeFits(current,next,inventory){
   before[slot]?.itemId!==after[slot]?.itemId?gems.filter(Boolean).map(gemEntry):[]);
  return bagFits([...bagEntries(next,inventory),...released]);
 }
+export const hasRoomForLooseGem=(town,inventory,gem)=>bagFits([...bagEntries(town,inventory),gemEntry(gem)]);
 export function bagCanAdd(town,inventory,entry){
  let next=bagEntries(town,inventory);
  if(entry.kind==='gem'&&(inventory.owned.has(entry.data.id)||town.storedGems.has(entry.data.id)))return false;

@@ -1,6 +1,25 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {reserve,reservationCost,eventRecovery} from './reservation.mjs';import {ModifierStore} from './modifiers.mjs';
+import test from 'node:test';import assert from 'node:assert/strict';import {reserve,reservationCost} from './reservation.mjs';import {ModifierStore} from './modifiers.mjs';
+import {applyLoadout} from './player-loadout.mjs';
+import {newTownServices} from './town-services.mjs';
+import {rangerHooks} from './ranger.mjs';
+import {stepWorld} from './game-loop.mjs';
 const s={life:100,maximumLife:100,mana:100,maximumMana:100,energyShield:0,maximumEnergyShield:0};
 test('reservation efficiency divides cost',()=>assert.equal(reservationCost(100,{fraction:.5,efficiency:.25}),40));
 test('reservation preserves maximum resource',()=>{const r=reserve(s,[{resource:'mana',fraction:.5}]);assert.equal(r.state.maximumMana,100);assert.equal(r.state.mana,50);});
 test('cannot reserve all life',()=>assert.equal(reserve(s,[{resource:'life',fraction:1}]).accepted,false));
-test('on hit recovery respects reserved cap',()=>{const m=new ModifierStore();m.replace('gear',[{stat:'manaOnHit',kind:'flat',value:20}]);assert.equal(eventRecovery({...s,mana:40,reservedMana:50},m,'hit').mana,50);});
+test('a reservation source caps actual mana regeneration, is redirected by Blood Magic and frees the pool on removal',()=>{
+ const m=new ModifierStore(),town=newTownServices({starter:true});
+ m.replace('skill:reservation',[{stat:'manaReservationFraction',kind:'flat',value:.5}]);
+ m.replace('equipment:efficiency',[{stat:'manaReservationEfficiency',kind:'flat',value:.25}]);
+ const equip=(p,talents=[])=>applyLoadout(p,town,{characterClass:'Ranger',level:20,talents},m,{refill:true});
+ const p=equip({...s,x:0,y:0});
+ assert.equal(p.reservedMana,Math.ceil(p.maximumMana*.4));
+ const hooks=rangerHooks({modifiers:m});
+ const world=stepWorld({player:p,projectiles:[],enemies:[]},.05,{...hooks,manaRegen:500});
+ assert.equal(world.player.mana,p.maximumMana-p.reservedMana);
+ m.replace('skill:second',[{stat:'manaReservationFlat',kind:'flat',value:1}]);
+ assert.equal(equip(p).reservedMana,p.reservedMana+1);m.remove('skill:second');
+ const blood=equip(p,[57279]);assert.equal(blood.maximumMana,0);
+ assert.equal(blood.reservedLife,Math.ceil(blood.maximumLife*.5));
+ m.remove('skill:reservation');const free=equip(p);assert.equal(free.reservedMana,0);assert.equal(free.mana,free.maximumMana);
+});

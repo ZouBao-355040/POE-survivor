@@ -1,4 +1,4 @@
-import {sellCarried,discardCarried,depositCurrency,withdrawStoredGear,changeEquipment,buyGem,claimQuest} from './engine/inventory-commands.mjs';
+import {sellCarried,discardCarried,depositCurrency,canWithdrawGem,withdrawStoredGem,withdrawStoredGear,changeEquipment,buyGem,claimQuest} from './engine/inventory-commands.mjs';
 import {routeToWaypoint,routeBeyondExit,pauseCampaign,branchDestination,canReturnToParent,practiceSkill,setCampaignPassive,createCampaign,startOpening,restoreTown,settleTown,enterStage,restorePortal,restoreParentArea,canInteractOnStrand,interactOnStrand} from './engine/campaign-commands.mjs';
 import {CombatEvents} from './engine/events.mjs';
 import {gameRandom} from './engine/random.mjs';
@@ -9,7 +9,7 @@ import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,activeEquipment} from './engine/equipment-bases.mjs';
 import {normalizeLastTown,lastTownName} from './engine/town-portal.mjs';
-import {bagEntries,bagLayout,bagFits,bagCanAdd,pickupName,resalePrice,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
+import {bagEntries,bagLayout,bagCanAdd,pickupName,resalePrice,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
 import {townNpcs,initVendorStock,vendorOffers,buyVendorOffer} from './engine/town-vendors.mjs';
 import {nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
 import {actOneQuests,questState} from './engine/act-one-quests.mjs';
@@ -522,7 +522,7 @@ function renderGems(){
     actions.append(button(picked===selectedGem.id?'取消移動':'移動寶石',()=>{
      if(gemEditor.pick(selectedGem.id))renderGems();
     },{selected:picked===selectedGem.id}));
-    actions.append(button('拔回背包',()=>{if(!bagFits([...rows,{kind:'gem',data:selectedGem}])){details.append(div('背包沒有空格，不能拔下寶石。','shop-lock'));return;}if(gemEditor.remove(inventory,selectedGem.id))renderGems();}));
+    actions.append(button('拔回背包',()=>{if(gemEditor.remove(inventory,selectedGem.id,townItems))renderGems();else details.append(div('背包沒有空格，不能拔下寶石。','shop-lock'));}));
    }
    details.append(actions);
   }else {disposal({kind:'gem',data:selectedGem});details.append(div(editing?(picked?'點左側裝備的插槽以鑲嵌。':'點寶石拿起，再點插槽。'):'開啟左側「調整寶石」才能鑲嵌。','muted'));}
@@ -777,7 +777,7 @@ function renderStash(){
    townItems=withdrawStoredGear(townItems,inventory,g.id);saveTown();renderStash();
   }},!bagCanAdd(townItems,inventory,entry));
  }
- for(const g of townItems.storedGems.values())row(g.name+' · 等級 '+g.level,{label:'取出 '+g.name,run:()=>{transferGem(townItems,inventory,g.id,false);renderStash();}},inventory.owned.has(g.id)||!bagFits([...bagEntries(townItems,inventory),{kind:'gem',data:g}]));
+ for(const g of townItems.storedGems.values())row(g.name+' · 等級 '+g.level,{label:'取出 '+g.name,run:()=>{withdrawStoredGem(townItems,inventory,g.id);renderStash();}},!canWithdrawGem(townItems,inventory,g.id));
 }
 let craftSelection={item:null,category:'basic',entry:null,family:null};
 function renderCraft({message='',focus}={}){

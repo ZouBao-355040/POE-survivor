@@ -8,6 +8,7 @@ import {ModifierStore} from './modifiers.mjs';
 import {CombatEvents} from './events.mjs';
 import {gemById} from './projectile-catalog.mjs';
 import {beginExploration} from './campaign.mjs';
+import {tracePath,allocate} from './passive-tree.mjs';
 import {actOne} from './act-one.mjs';
 import {gameRandom} from './random.mjs';
 
@@ -99,4 +100,23 @@ test('a lethal burn retains its inflicting cast after a different skill hits the
  const world=stepWorld({player,time:.2,enemies:[{...tagged,life:.01}],projectiles:[]},.02,{combatEvents:hooks.combatEvents});
  const kill=world.events.find(e=>e.type==='onKill');
  assert.equal(kill.kind,'dot');assert.equal(kill.rootId,cause.rootId);assert.equal(kill.skill,'frenzy');
+});
+test('the allocated Iron Will keystone applies the strength bonus to a real physical spell impact',()=>{
+ const start={characterClass:'Ranger',level:80,passivePoints:79};
+ const route=tracePath(start,50288);
+ assert.equal(route.at(-1),50288);
+ const previous=route.slice(1,-1).reduce((p,id)=>allocate(p,id),start);
+ const after=allocate(previous,50288),town=newTownServices({starter:true});
+ const cast=progression=>{
+  const modifiers=new ModifierStore();
+  const p=applyLoadout(player,town,progression,modifiers,{refill:true});
+  const hooks=rangerHooks({active:gemById.get('ethereal-knives'),supports:[],modifiers,random:()=>.7});
+  const foe={...target,life:10000,maximumLife:10000};
+  const shot=hooks.onFire(p,foe,0).projectile;
+  const impact=hooks.onImpact(foe,shot,.1,p);
+  return {loss:foe.life-impact.life,strength:p.strength,increase:modifiers.breakdown(['damage','physicalDamage'],shot.skill.context).increased};
+ };
+ const off=cast(previous),on=cast(after);
+ assert.ok(off.loss>0);near(on.increase-off.increase,Math.floor(on.strength/5)*.01);
+ near(on.loss/off.loss,(1+on.increase)/(1+off.increase));
 });

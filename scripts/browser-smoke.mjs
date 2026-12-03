@@ -72,7 +72,7 @@ async function visit({width,height,mobile,saved=false}){
  }else{
   await click(el('resume-checkpoint'));
   await el('status').filter({hasText:'獅眼守望'}).waitFor();
-  if(process.argv.includes('--source'))await el('life-num').filter({hasText:'105/105'}).waitFor();
+  await el('life-num').filter({hasText:'105/105'}).waitFor();
   assert.equal(await el('talent-open').textContent(),'天賦 4');
   assert.equal(await page.locator('#reward').count(),0);
   await click(el('npc-nessa'));

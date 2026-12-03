@@ -1,22 +1,33 @@
-# 第二階段驗收矩陣（開發中）
+# v0.5.41 第二階段實戰驗收
 
-基準為 PR #2 合併提交 ad448d0（v0.5.40），296/296；GitHub Actions 47202011314 與 Pages 47202009465 已成功。本分支 phase2-engine-v0540 只包含已檢查的開發里程碑。各欄須通過正式入口才能驗收。
+起點為 PR #2 的 `ad448d0`（v0.5.40）。熱修有 296 個 Node 測試、16 張探索地圖與公開雙指測試。[熱修 CI](https://github.com/ZouBao-355040/POE-survivor/actions/runs/47202011314) · [熱修部署](https://github.com/ZouBao-355040/POE-survivor/actions/runs/47202009465)
 
-| 項目 | 實際入口與已驗證的斷言 | 待遷移或驗證 |
+| 驗收項目 | 遊戲入口與遷移 | 可重現數值與測試 |
 |---|---|---|
-| 1 引擎模組化 | 正式模擬每 20ms 呼叫 advancePlayableField，統一命令、實際掉落與寶石經驗；變更裝備、升級走 refreshPlayerEquipment | 已移到 campaign-commands／inventory-commands：開局、城鎮結算、地圖／傳送門、任務、試射場、拾取和背包操作；待整體驗收 |
-| 2 渲染隔離 | 灰盒正式入口、桌面及橫向雙指基準均通過 | Canvas 繪製已移出 engine，UI 以引擎命令回傳的狀態更新；凍結遊戲狀態後用兩組攝影機位置實際繪圖，確認無回寫；待整體版本回歸 |
-| 3 統一詞綴 | 裝備、天賦、七職業、技能轉傷、輔助額外獲得、藥劑移速、動量、球、地圖怪群預算經 ModifierStore；標籤 all/any/exclude、條件、覆寫優先權、過期及移除有斷言 | 檢查剩餘技能／輔助、被動、恢復及 Debuff 的手算路徑 |
-| 4 統一數值 | 七職業 level 1/2/99/100 及舊存檔 101/1000 的角色和實際配裝一致；每級 +12 生命、+6 魔力、+2 命中，屬性固定，等級 100 封頂；讀檔 HUD、風舞者受傷量、偷取上限 | 傷害來源、資源、九種異常在命中與後續行為的數值 |
-| 5 通用轉換 | convertDamage / scalePackets 既有單元測試 | resolveStats 已實作依賴、取整、上限、禁止與循環拒絕；角色屬性、天賦敏捷轉投射物傷害、實際施放的命中轉攻速及閃避轉暴擊可測。仍待既有特殊替代與承受轉傷跨系統整合 |
-| 6 戰鬥事件 | rangerHooks / stepWorld 產出帶 ID、因果、擁有者、目標及時間的施放、嘗試、有效擊中、暴擊、格擋、擊殺、承傷、球及資源事件。狂怒實戰回復 5 點生命、攻速提高 4%，到期消失；格擋無暴擊與獲球。來源解除與遞迴冷卻有斷言 | 九異常事件、代理及多段技能的歸屬覆蓋、逐來源規則解除與跨區驗證 |
-| 7 可重現亂數 | 遊戲支援 ?seed=，combat/area/loot/craft/vendor 五流使用 mulberry32-v1。checkpoint 保存完整狀態，舊檔無欄位仍可讀；試射有獨立流。random-replay.test 由城鎮實際製作、生成 10 群、戰鬥 500 tick，連續與讀檔重播均 6 擊殺、31 金、1 件地面掉落 | 待與九種異常、事件及畫面外休眠一併驗證 |
-| 8 跨系統驗證 | 章節探索 16/16；實際 field/town、瀏覽器首領直接掉落、預置箱、連升、雙指通過 | 新測試驗證深眠 2 秒毒傷凍結、喚醒後首刻剩 0.6 生命，畫面外死亡只入帳一次並在原位置掉落。仍待完整傷害→異常→擊殺→球→攻速／偷取，轉傷→資源／補償整合 |
+| 🟢 引擎模組化 | 主頁每 20 ms 傳入方向與技能欄給 `advancePlayableField`。開局、拾取、城鎮結算、區域、背包、裝備與任務操作由 `campaign-commands`、`inventory-commands` 及各引擎子系統執行。 | `campaign-commands.test` 從岸邊預置箱至城門，連升 1→3，+2 點、+24 最大生命，箱子只可開一次。`check-entry-dom --field/--town` 走實際頁面事件。 |
+| 🟢 渲染隔離 | 灰盒繪圖、縮放、投影與 UI 攝影機在 `greybox-view.mjs`、`play.mjs`。引擎的戰鬥圈使用固定世界單位，狀態推進只接受模擬時間與命令。角色存檔使用外部注入的儲存介面。 | 深度凍結遊戲狀態，以兩組攝影機實際繪圖後逐值相同。`coast-layout.test` 檢查不同縮放、方向、畫面外命中及 20/50 Hz 跟隨。 |
+| 🟢 統一詞綴 | `applyLoadout`、`compileAttack`、`stepWorld`、`trialBudget`、`ailmentStats` 接受職業、裝備、天賦、技能、輔助、地圖、藥劑、Buff、Debuff 與球來源。以來源取代／移除、技能區域來源、標籤、條件、優先權及有效期限處理重算。 | `modifiers.test` 驗 all/any/exclude、衝突與循環。`combat-event-integration.test` 驗水銀及動量首步 0.148 m，逐一失效。`phase-two-interactions.test` 驗地圖多兩群、群大小 ×1.5，下一區回到原值；卸下裝備後承傷 25→40。 |
+| 🟢 統一數值 | `Character.snapshot → applyLoadout → rangerHooks → resolveAttackImpact`。點傷只經一次效用，轉傷保留類型歷史，increased/reduced 相加、more/less 相乘。命中、防禦、資源、異常各自按順序結算。 | `stat-unification.test` 驗七職業等級 1/2/99/100 及舊檔超限值，每級 +12 生命、+6 魔力、+2 命中；`ailment-field.test` 驗九種異常實際施加、免疫、下一刻扣血、凍結 3 秒、感電 50%、Sap 後攻擊 50→40。 |
+| 🟢 通用轉換 | `resolveStats` 解析依賴、門檻、取整、上限及禁止；`convertDamage` 與 `damageTakenAs` 分別處理攻擊者轉化及防禦端轉移。保留來源逐一取整，回復及偷取遵守可用資源上限。 | `conversion-parity`、`resource-parity`、`skill-cost`、`reservation`、`passive-tree` 等測試涵蓋血魔法、異靈之體、心靈昇華、異能魔力、霸體；`phase-two-interactions` 以可配置路徑檢驗鋼鐵意志對實際虛空匕首傷害的比例。命中每 100 轉攻速、閃避每 10 轉暴擊在真正施放時計算，來源移除後復原。 |
+| 🟢 戰鬥事件 | `rangerHooks` 與 `stepWorld` 提供施放、嘗試、擊中、暴擊、格擋、承傷、異常、擊殺、資源與球事件。來源、擁有者、目標、技能、時間、ID 與因果鏈供規則訂閱。 | `events.test`、`combat-event-integration`、`phase-two-interactions` 驗初始狂怒命中＋擊殺回 5 生命、1 顆球加 4% 攻速及到期。格擋不觸發幻影射手；連鎖兩次擊中同一施放根事件；砲塔擊殺歸屬圖騰且玩家不獲直接命中回復。不同技能後續命中不會改寫致死點燃的來源。 |
+| 🟢 可重現亂數 | `?seed=1437` 指定新局，`gameRandom` 隔離 combat/area/loot/craft/vendor 五條流，城鎮存檔保留演算法、種子及各流狀態。離鎮前先存，再抽下一區。渲染不抽玩法亂數。 | `random-replay.test` 先造裝、產生 10 群，再輸入 500 個實戰 tick。讀檔重播與連續執行均 6 擊殺、31 金、1 件地面物品，詞綴與狀態相同。錯誤演算法／越界流會被拒絕，缺欄位舊檔可讀，換種子改變怪群。 |
+| 🟢 跨系統驗證 | 實戰事件、轉化、暴擊、九種異常、球、攻速、偷取、補償、地圖休眠、掉落及拾取共用遊戲引擎。 | 狂怒把裝備物傷轉火、暴擊點燃、擊殺、得球、加速並偷取。40 物傷半數轉火，75% 火抗後承受 25，由盾／魔／血各付 5/8/12，4 秒後回 6 血及 2.5 魔。畫面外傳奇怪深眠 2 秒，中毒喚醒第一刻剩 0.6 生命，於原處掉落且只入帳一次。 |
 
-## 舊分支處理
+## 規則與範圍
 
-#168 (47128479424) 的 Node 日誌有風舞者、生命偷取、配裝數值失敗，以及 pixel-art 語法錯誤；瀏覽器工作逾時。#169 (e5cf040，47132032919) 已通過。已檢閱四筆提交的差異，移植 character、player-loadout 與相關數值測試。能量護盾沿用熱修實戰每 10 智慧增加 2% 的規則，未獨立查證 PoE 3.30。未採用舊版像素、打包檔或取代手機熱修的舊煙霧測試。
+天賦資料取自 [GGG 的 3.30.0 匯出](https://github.com/grindinggear/skilltree-export/blob/3.30.0/data.json)。主線仍為遊俠，七職業測試驗證底層數值與舊檔。章節怪物門檻、資源回復速度、灰盒比例尺、戰鬥圈與首章裝備池沿用本作設計。角色的配裝與技能描述會標示尚未支援的天賦效果。
 
-## 接續
+元素異常按減傷後的對應傷害與目標門檻計算。凍結基本時長上限 3 秒；易碎上限為 6 個百分點；點燃基礎每秒為合格火焰點傷的 90%。這些規則有公開資料，未逐條與原作伺服器比對。[凍結](https://www.poewiki.net/wiki/Freeze) · [易碎及 Secrets of Suffering](https://www.poewiki.net/wiki/Brittle) · [點燃](https://www.poewiki.net/wiki/Ignite)
 
-從 repo 根目錄執行 `node --test engine/*.test.mjs`、`node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town`、`node scripts/check-exploration-campaign.mjs`。本機根目錄啟動 HTTP 後執行 `node scripts/browser-smoke.mjs --source`，測試程式會標定開發版模組並固定 seed=1437；正式打包後再測根入口。開發版可使用 ?seed=1437 重現本機起始種子。接續由 engine/ranger.mjs 的 onImpact 補齊非傷害型異常與事件，再遷移通用轉換與其他詞綴來源。所有列仍在驗收中。
+替代異常用共同詞綴來源注入同一個實戰施放入口，首章未新增 Secrets of Suffering 裝備、掉落或天賦。資源保留與承受轉移也可經同一數值來源驗證，未新增光環或裝備系列。存檔為城鎮檢查點；重播測試自該檢查點再次套用相同命令。
+
+## 回歸與重跑
+
+1. 執行 `node --test`、`node --test engine/*.test.mjs`。兩個入口各通過 323/323，沒有略過。
+2. 執行 `node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town` 及 `node scripts/check-exploration-campaign.mjs`。探索 16 張圖、回報 8 個任務、取得 2 額外天賦點。
+3. 執行 `node scripts/build-browser-release.mjs`。在根目錄啟動 `python3 -m http.server 8123 --bind 127.0.0.1`，執行 `node scripts/browser-smoke.mjs`，另以 `--source` 驗證開發模組。預設種子為 1437；可用 `GAME_URL` 指定公開入口。
+4. Chromium 涵蓋 1280×800 桌面與 850×390 觸控橫向、新角及舊城鎮存檔。雙指測試使用 CDP 真實觸控事件，按住移動時逐一按八個技能鍵並核對耗魔。桌面擊敗西拉克，確認黃金與原地可拾裝備、保留的預置輔助箱、進城連升至 3 級取得 2 點天賦，沒有獎勵選單。
+
+## 舊分支與提交
+
+`engine-stat-unification` #168 的失敗涉及風舞者、偷取、配裝、像素模組解析及瀏覽器逾時；`e5cf040` 的 #169 後來通過。自 PR #2 的最新主線逐塊移植角色與配裝計算，保留手機熱修、舊存檔及灰盒。分支里程碑依序為 `cec612e`、`dbec158`、`7473a8c`、`a08c23b`、`2037e12`、`2bffd7e` 與 `1bb8e8f`。

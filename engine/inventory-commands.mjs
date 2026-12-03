@@ -1,7 +1,7 @@
-import {bagCanAdd,gearChangeFits,removeBagEntry,resalePrice,placeFieldEntries} from './field-loot.mjs';
+import {bagCanAdd,hasRoomForLooseGem,gearChangeFits,removeBagEntry,resalePrice,placeFieldEntries} from './field-loot.mjs';
 import {purchaseGem,shopCampaign} from './gem-shop.mjs';
 import {catalog,gemById} from './projectile-catalog.mjs';
-import {addGear,equipGear,wornSlot} from './town-services.mjs';
+import {addGear,equipGear,wornSlot,transferGem} from './town-services.mjs';
 import {activeEquipment,missingRequirements} from './equipment-bases.mjs';
 import {equipmentCore} from './player-loadout.mjs';
 import {flaskBlueprint} from './flask-equipment.mjs';
@@ -23,6 +23,13 @@ export function depositCurrency(town,orb){
  if(!count)return town;
  const carriedOrbs={...town.carriedOrbs};delete carriedOrbs[orb];
  return {...town,carriedOrbs,storedOrbs:creditCurrency(town.storedOrbs,Array(count).fill(orb))};
+}
+export function canWithdrawGem(town,inventory,id){
+ const gem=town.storedGems.get(id);
+ return !!gem&&!inventory.owned.has(id)&&hasRoomForLooseGem(town,inventory,gem);
+}
+export function withdrawStoredGem(town,inventory,id){
+ if(canWithdrawGem(town,inventory,id))transferGem(town,inventory,id,false);
 }
 export function withdrawStoredGear(town,inventory,id){
  const item=town.storedGear.find(g=>g.id===id);

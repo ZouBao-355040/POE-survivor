@@ -30,7 +30,7 @@ export class ModifierStore {
  matching(stats,context={}){
   const keys=new Set(Array.isArray(stats)?stats:[stats]),tags=new Set(context.tags??[]);
   const records=[...this.#sources.values(),...(context.localSources??[])].flat();
-  return records.filter(m=>keys.has(m.stat)&&(!m.scope||m.scope===context.scope)&&
+  return records.filter(m=>keys.has(m.stat)&&(!context.sourceId||context.sourceId===m.source)&&(!m.scope||m.scope===context.scope)&&
    m.tags.every(t=>tags.has(t))&&(!m.anyTags.length||m.anyTags.some(t=>tags.has(t)))&&
    !m.excludeTags.some(t=>tags.has(t))&&Object.entries(m.conditions).every(([k,v])=>context.conditions?.[k]===v));
  }

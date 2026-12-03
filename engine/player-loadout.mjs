@@ -1,3 +1,4 @@
+import {applyReservationSources} from './reservation.mjs';
 import {flaskLoadoutFrom} from './flask-equipment.mjs';
 import {activeEquipment} from './equipment-bases.mjs';
 import {blockStats} from './defence.mjs?v=0.5.21';
@@ -110,7 +111,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
   if(attackHit||killFlat||killFraction||recoup)
    combatRecovery[key]={attackHit,killFlat,killFraction,recoup,recoupDuration:flat('recoup'+tag+'Duration')||4};
  }
- return {...player,...(town.flaskBelt?{flaskLoadout:flaskLoadoutFrom(activeTown)}:{}),activeEquipment:activeTown.equipped,gearActive:!!player.gearActive,weaponBase:gear.mainBase?.weapon??null,
+ const equipped={...player,...(town.flaskBelt?{flaskLoadout:flaskLoadoutFrom(activeTown)}:{}),activeEquipment:activeTown.equipped,gearActive:!!player.gearActive,weaponBase:gear.mainBase?.weapon??null,
   weaponFamily:gear.mainBase?.family??(gear.item?'Bow':'Unarmed'),shieldEquipped:gear.offBase?.family==='Shield',
   addedAttack:gear.addedAttack,addedSpell:gear.addedSpell,itemRarity:gear.rarity,strength,dexterity,intelligence,maximumLife,life:refill?maximumLife:Math.min(player.life,maximumLife),
   maximumMana,mana:refill?maximumMana:Math.min(player.mana,maximumMana),
@@ -123,4 +124,5 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
   rules,leechConfig,combatRecovery,defence:{...player.defence,armour,hitArmourMultiplier:keys.has('imbalancedGuard')?2:1,maximumDamageReduction:keys.has('imbalancedGuard')?.5:.9,resistances,maximumResistances,reducedCritExtra:flat('reducedCritExtra'),
    ...block,suppressionPrevented:.5+flat('suppressPrevented'),
    suppressionChance:keys.has('acrobatics')?0:suppression,spellDodge:keys.has('acrobatics')?Math.min(.75,suppression*.5):0,suppressionLucky:!!flat('suppressLucky')}};
+ return applyReservationSources(equipped,modifiers);
 }
