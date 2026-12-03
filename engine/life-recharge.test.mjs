@@ -62,7 +62,7 @@ test('only life regeneration and the total overtime life leech cap are halved',(
  const a=applyLoadout(fresh,town,before,new ModifierStore()),b=applyLoadout(fresh,town,after,new ModifierStore());
  assert.ok(a.lifeRegen>0&&b.lifeRegen>0);
  near(b.lifeRegen/b.maximumLife,a.lifeRegen/a.maximumLife*.5);
- const activeLeech={life:Array.from({length:20},()=>({remaining:20,rate:3}))};
+ const activeLeech={life:Array.from({length:20},()=>({remaining:20,rate:Math.max(a.maximumLife,b.maximumLife)*.02}))};
  const tick=(p)=>stepWorld(world({...p,life:50,lifeRegen:0,activeLeech,lifeRechargeInterruptedAt:0},.5),.05,opts).player.life;
  near(tick(a)-50,a.maximumLife*.20*.05);
  near(tick(b)-50,b.maximumLife*.10*.05);

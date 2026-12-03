@@ -1,3 +1,5 @@
+import {ModifierStore} from './modifiers.mjs';
+import {defaultRandom} from './random.mjs';
 import {coastCameraTarget,coastTier,resumeEnemy,recordCoastExploration,coastLandmarks,coastPacks,inCoastArena,slideOnCoast} from './coast-layout.mjs';
 import {strandRoute,positionOnStrand} from './twilight-strand.mjs';
 import {newSpikeTrial,settleSpikes,trialLength} from './ascendancy-trial.mjs';
@@ -72,8 +74,11 @@ export function stepBeach(state,dt,options){
 export const coastRules=actOne[0];
 export const coastBossId='coast-boss';
 export function trialBudget({packs,packSize},{extraPacks=0,increasedPackSize=0}={}){
- const groups=Math.max(0,Math.floor(packs+extraPacks));
- const perGroup=Math.max(0,Math.floor(packSize*(1+increasedPackSize)));
+ const modifiers=new ModifierStore();
+ modifiers.replace('area:pack-budget',[{stat:'packs',kind:'flat',value:extraPacks},
+  {stat:'packSize',kind:'increased',value:increasedPackSize}]);
+ const groups=Math.floor(modifiers.calculate(packs,'packs'));
+ const perGroup=Math.floor(modifiers.calculate(packSize,'packSize'));
  return {groups,perGroup,total:groups*perGroup};
 }
 export function beginTrial(state,rules=coastRules,mapMods){
@@ -180,12 +185,12 @@ export function beginExploration(state,rules=coastRules,mapMods){
   const x=coast?coastPacks[group].x:8+group*4.1,y=coast?coastPacks[group].y:flow[Math.min(flow.length-1,Math.floor(group/e.groups*flow.length))]+lanes[(group+e.rank)%lanes.length];
 
   // Upgrade share is provisional: four in five upgraded packs are magic.
-  const random=mapMods?.random??Math.random;
+  const random=mapMods?.random??defaultRandom;
   const rarity=coast&&random()<.3?(random()<.8?'magic':'rare'):'normal';
   const count=!coast?e.perGroup:rarity==='rare'?5:rarity==='magic'?3+Math.floor(random()*2):4+Math.floor(random()*3);
   return {x,y,rarity,enemies:Array.from({length:count},(_,i)=>{
    const band=group,angle=i*2.399963,r=i===0?0:1+Math.floor((i-1)/6);
-   const enemy=regionalEnemy(routeNormal(e,e.stageId+'-'+(group*e.perGroup+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
+   const enemy=regionalEnemy(routeNormal(e,e.stageId+'-'+(group*(coast?Math.max(6,e.perGroup):e.perGroup)+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
    if(!coast)return enemy;
    const kind=rarity==='rare'&&i>0?'normal':rarity;
    const maximumLife=Math.round(enemy.maximumLife*(kind==='rare'?2:kind==='magic'?1.4:1));
@@ -264,7 +269,7 @@ export function stepTrial(state,dt,options={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('Trial step must be between 0 and 50ms');
  if(state.zone!=='trial'||state.paused||state.dead||state.encounter?.phase==='cleared')return {...state,events:[]};
  if(state.encounter?.mode==='exploration')return stepExploration(state,dt,options);
- const random=options.random??Math.random;
+ const random=options.random??defaultRandom;
  // Load the starting monsters immediately, then check the threshold again after combat.
  const input=state.encounter.phase==='waves'&&state.time<state.encounter.duration&&state.encounter.generated===0
   ?refill(state,random):state;

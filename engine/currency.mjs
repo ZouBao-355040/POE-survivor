@@ -1,7 +1,8 @@
+import {defaultRandom} from './random.mjs';
 export const currencies=Object.freeze(['蛻變石','改造石','增幅石','點金石','富豪石']);
 const weights=[.33,.32,.25,.08,.02];
 
-export function randomCurrency(random=Math.random){
+export function randomCurrency(random=defaultRandom){
  let roll=random();
  for(let i=0;i<weights.length-1;i++){roll-=weights[i];if(roll<0)return currencies[i];}
  return currencies.at(-1);
@@ -28,7 +29,7 @@ export function creditCurrency(wallet,drops){
  return result;
 }
 
-export function currencyDrop(kill,random=Math.random){
+export function currencyDrop(kill,random=defaultRandom){
  if(!kill.boss&&random()>=.08)return null;
  return randomCurrency(random);
 }

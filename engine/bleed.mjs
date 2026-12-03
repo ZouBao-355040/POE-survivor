@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {mitigateDot} from './dot.mjs?v=0.5.21';
 
 // Applications expire independently. Do not discard a weaker one merely
@@ -18,7 +19,10 @@ export function integrateBleed(instances,start,end,movingUntil=start,defender={}
  return damage;
 }
 
-export function bleedApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=Math.random}){
+export function bleedApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=defaultRandom}){
+ if(result.target?.ailmentImmunity?.includes('bleed'))return null;
+ const avoidance=result.target?.ailmentAvoidance?.['bleed']??0;
+ if(avoidance>=1||(avoidance>0&&random()<avoidance))return null;
  const base=result.ailmentBase?.physical??0;
  if(!(base>0)||!result.hit?.hit||result.mitigation?.blocked||!result.canInflictHitAilments||(skill.source??'attack')!=='attack'||player.rules?.avatarFire)return null;
  const skillContext={...skill.context,tags:[...new Set([...(skill.context?.tags??[]),'attack'])]};
@@ -30,7 +34,7 @@ export function bleedApplication({result,skill,player,modifiers,time,mult=1,chai
  const crimson=!!player.rules?.crimsonDance&&!minion;
  const critical=!!result.hit.critical&&!player.rules?.elementalOverload;
  const faster=Math.max(.01,1+modifiers.calculate(0,'bleedFaster',dotContext));
- const scaling=modifiers.calculate(1,['damage','physicalDamage','damageOverTime','bleedDamage'],dotContext);
+ const scaling=modifiers.scaleDamageRate(['damage','physicalDamage','damageOverTime','bleedDamage'],dotContext);
  const dotMultiplier=Math.max(0,result.ailmentCriticalMultiplier??(1+(critical?.5:0)+
   modifiers.calculate(0,['dotMultiplier','physicalDotMultiplier','bleedDotMultiplier'],dotContext)));
  const rate=base*(isPuncture?.91:.7)*scaling*dotMultiplier*mult*(1+chainBonus+pierceBonus)*

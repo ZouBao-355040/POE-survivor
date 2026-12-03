@@ -1,3 +1,4 @@
+import {defaultRandom,seededRandom} from './random.mjs';
 import {bagCanAdd} from './field-loot.mjs';
 import {addGear,gearBlueprint,satchelLimit,withIndividualSockets} from './town-services.mjs';
 
@@ -14,15 +15,10 @@ export function normalizeVendorStock(value,level=100){
   !Number.isSafeInteger(value.level)||value.level<1||value.level>level||!Array.isArray(value.sold))return undefined;
  return {catalog:5,socketRules:value.socketRules===2?2:1,seed:value.seed,level:value.level,sold:offerIds.filter(id=>value.sold.includes(id))};
 }
-export function initVendorStock(town,level,random=Math.random){
+export function initVendorStock(town,level,random=defaultRandom){
  if(town.vendorStock?.level===level)return town;
  const seed=town.vendorStock?.seed??Math.floor(random()*2**32);
  return {...town,vendorStock:{catalog:5,socketRules:2,seed,level,sold:[]}};
-}
-function stream(seed){
- let x=seed;
- return ()=>{x=(x+0x6d2b79f5)|0;let n=Math.imul(x^(x>>>15),1|x);
-  n^=n+Math.imul(n^(n>>>7),61|n);return ((n^(n>>>14))>>>0)/2**32;};
 }
 export function vendorOffers(town,npc){
  const ledger=town.vendorStock;
@@ -31,7 +27,7 @@ export function vendorOffers(town,npc){
  const itemLevel=Math.min(limit,ledger.level+1);
  return all.flatMap(({vendor,slot},i)=>{
   if(vendor!==npc)return [];
-  const random=stream(ledger.seed^Math.imul(ledger.level,2654435761)^Math.imul(i+1,2246822519));
+  const random=seededRandom(ledger.seed^Math.imul(ledger.level,2654435761)^Math.imul(i+1,2246822519));
   const rank=random()<.32?1:0;
      const flaskRow=i-(all.length-3);
   const item=gearBlueprint(slot,random,rank,itemLevel,{canonical:true,legacySockets:ledger.socketRules!==2,filter:b=>{
@@ -49,5 +45,5 @@ export function buyVendorOffer(town,state,npc,offerId,stockLevel,inventory){
  if(!offer||offer.sold||state.gold<offer.price||
   (inventory?!bagCanAdd(town,inventory,{kind:'gear',data:offer.item,slot:offer.item.slot}):town.gear.length>=satchelLimit))return null;
  const {town:next,item}=addGear(town,offer.item);
- return {town:{...next,vendorStock:{...town.vendorStock,sold:[...town.vendorStock.sold,offer.id]}},item,gold:state.gold-offer.price};
+ return {state:{...state,gold:state.gold-offer.price},town:{...next,vendorStock:{...town.vendorStock,sold:[...town.vendorStock.sold,offer.id]}},item,gold:state.gold-offer.price};
 }

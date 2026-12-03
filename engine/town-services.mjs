@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {rollSocketGroups,socketCapacity} from './socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint} from './flask-equipment.mjs';
 import {availableBases,itemBase,baseImplicits,baseDefenceFor} from './equipment-bases.mjs';
@@ -83,7 +84,7 @@ function makeGear(town,slot,random,minRank=0,itemLevel=3){
  return addGear(town,gearBlueprint(slot,random,rank,itemLevel));
 }
 export const regularGearDropChance=.02;
-export function trialGearDrop(kill,encounter,bossAlreadyRewarded=false,random=Math.random,{canonical=false,rarityBonus=0}={}){
+export function trialGearDrop(kill,encounter,bossAlreadyRewarded=false,random=defaultRandom,{canonical=false,rarityBonus=0}={}){
  if(bossAlreadyRewarded&&kill.boss)return null;
  if(!kill.boss&&sample(random)>=regularGearDropChance)return null;
  const draw=1-(1-sample(random))/(1+rarityBonus/100),mapRank=encounter.rank??0;
@@ -96,13 +97,13 @@ export function trialGearDrop(kill,encounter,bossAlreadyRewarded=false,random=Ma
  return {...item,dropArea:encounter.stageName,
   dropSource:kill.boss?(encounter.boss?.name??'區域頭目'):'普通怪'};
 }
-export function rollGear(town,gold,slot,random=Math.random,itemLevel=3){
+export function rollGear(town,gold,slot,random=defaultRandom,itemLevel=3){
  if(!Object.hasOwn(gearSlots,slot))throw new Error('未知部位');
  if(!Number.isSafeInteger(gold)||gold<wagerPrice)throw new Error('金幣不足');
  if(town.gear.length>=satchelLimit)throw new Error('裝備背包已滿');
  return {gold:gold-wagerPrice,...makeGear(town,slot,random,0,itemLevel)};
 }
-export function hillockLoot(town,random=Math.random){
+export function hillockLoot(town,random=defaultRandom){
  if(sample(random)<.25)return {gold:2+Math.floor(sample(random)*2),item:null,orb:null,town};
  const gold=6+Math.floor(sample(random)*4);
  const slot=['weapon','body','boots'][Math.floor(sample(random)*3)];
@@ -112,12 +113,12 @@ export function hillockLoot(town,random=Math.random){
 }
 export const emptyBattleLoot=()=>({gold:0,orbs:[],gems:[],gear:[],hillock:false});
 
-export function queueBattleLoot(loot,kill,{hillock=false,rollCurrency=true,gem=null,gear=null,random=Math.random}={}){
+export function queueBattleLoot(loot,kill,{hillock=false,rollCurrency=true,gem=null,gear=null,random=defaultRandom}={}){
  const orb=!hillock&&rollCurrency?currencyDrop(kill,random):null;
  return {gold:loot.gold+kill.gold,orbs:orb?[...loot.orbs,orb]:loot.orbs,gems:gem&&!loot.gems.some(g=>g.id===gem.id)?[...loot.gems,gem]:loot.gems,gear:gear?[...(loot.gear??[]),gear]:(loot.gear??[]),hillock:loot.hillock||hillock};
 }
 
-export function queueTrialLoot(state,kill,{gem=null,random=Math.random,canonical=false}={}){
+export function queueTrialLoot(state,kill,{gem=null,random=defaultRandom,canonical=false}={}){
  const bossGearRewards=state.bossGearRewards??{};
  const stage=state.encounter;
  const gear=trialGearDrop(kill,stage,Object.hasOwn(bossGearRewards,stage.stageId),random,{canonical,rarityBonus:canonical?state.player?.itemRarity??0:0});
@@ -125,7 +126,7 @@ export function queueTrialLoot(state,kill,{gem=null,random=Math.random,canonical
   bossGearRewards:kill.boss&&gear?{...bossGearRewards,[stage.stageId]:true}:bossGearRewards};
 }
 
-export function claimBattleLoot(town,gold,loot,random=Math.random){
+export function claimBattleLoot(town,gold,loot,random=defaultRandom){
  const hillock=loot.hillock?hillockLoot(town,random):null;
  let base=hillock?.town??town;
  let claimedGear=Number(!!hillock?.item);

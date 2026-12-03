@@ -1,10 +1,11 @@
+import {defaultRandom} from './random.mjs';
 import {placeFieldLoot} from './field-loot.mjs';
 import {actOne} from './act-one.mjs';
 import {randomCurrency} from './currency.mjs';
 import {gearBlueprint} from './town-services.mjs';
 
 // One settlement per monster in this area instance, including its base gold.
-export function dropMonsterReward(state,kill,{random=Math.random,catalog=[],ownedIds=[]}={}){
+export function dropMonsterReward(state,kill,{random=defaultRandom,catalog=[],ownedIds=[]}={}){
  if(state.practice||!['beach','trial'].includes(state.zone)||kill.type!=='kill'||
     !(kill.boss||kill.rarity==='unique')||typeof kill.target!=='string'||
     !Number.isFinite(kill.x)||!Number.isFinite(kill.y)||state.rewardedKills?.includes(kill.target))return state;

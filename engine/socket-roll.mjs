@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 // PoE 1 ordinary equipment thresholds; link rolls are this game's own odds.
 const thresholds=[1,1,2,25,35,50];
 const weightsLong=[50,120,100,30,5,1],weightsFour=[100,90,80,30];
@@ -12,7 +13,7 @@ function sample(random){
  if(!Number.isFinite(x)||x<0||x>=1)throw new RangeError('無效擲骰');
  return x;
 }
-export function rollSocketGroups(base,itemLevel,random=Math.random){
+export function rollSocketGroups(base,itemLevel,random=defaultRandom){
  const cap=socketCapacity(base,itemLevel);
  if(cap<=1)return cap?[1]:[];
  const weights=(base.socketCap===4?weightsFour:weightsLong).slice(0,cap);

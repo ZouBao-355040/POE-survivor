@@ -1,3 +1,4 @@
+import {hasRoomForLooseGem} from './field-loot.mjs';
 // A backpack session starts in inspect mode. Socket changes are opt-in.
 export function gemEditSession(){
  let enabled=false,held=null;
@@ -11,8 +12,8 @@ export function gemEditSession(){
    if(!enabled||held===null)return null;
    const id=held;inventory.equip(id,slot,index);held=null;return id;
   },
-  remove(inventory,id){
-   if(!enabled)return false;
+  remove(inventory,id,town){
+   if(!enabled||town&&!hasRoomForLooseGem(town,inventory,inventory.owned.get(id)))return false;
    for(const [slot,gems] of Object.entries(inventory.board.groups)){
     const index=gems.findIndex(g=>g?.id===id);
     if(index>=0){inventory.unequip(slot,index);if(held===id)held=null;return true;}

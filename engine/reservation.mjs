@@ -9,11 +9,20 @@ export function reserve(state,entries){
  if(reserved.life>=state.maximumLife||reserved.mana>state.maximumMana)return {accepted:false,state};
  return {accepted:true,state:{...state,reservedLife:reserved.life,reservedMana:reserved.mana,life:Math.min(state.life,state.maximumLife-reserved.life),mana:Math.min(state.mana,state.maximumMana-reserved.mana)}};
 }
-export function eventRecovery(state,modifiers,event,context={}){
- if(!['hit','kill'].includes(event))throw new Error('Invalid recovery event');
- const next={...state};
- for(const [key,max,reserved] of [['life','maximumLife','reservedLife'],['mana','maximumMana','reservedMana'],['energyShield','maximumEnergyShield',null]]){
- const amount=modifiers.calculate(0,key+(event==='hit'?'OnHit':'OnKill'),context);
- next[key]=Math.min(state[max]-(reserved?state[reserved]??0:0),state[key]+amount);
- }return next;
+export function applyReservationSources(state,modifiers){
+ const entries=[];
+ for(const resource of ['mana','life']){
+  const target=resource==='mana'&&state.rules?.bloodMagic?'life':resource;
+  const efficiency=modifiers.calculate(0,['reservationEfficiency',target+'ReservationEfficiency']);
+  const fractionKey=resource+'ReservationFraction',flatKey=resource+'ReservationFlat';
+  const sources=new Set(modifiers.matching([fractionKey,flatKey]).map(m=>m.source));
+  for(const sourceId of sources){
+   const fraction=modifiers.calculate(0,fractionKey,{sourceId}),flat=modifiers.calculate(0,flatKey,{sourceId});
+   if(fraction||flat)entries.push({resource,efficiency,fraction,flat});
+  }
+ }
+ if(!entries.length&&!state.sourcedReservation)return state;
+ const result=reserve(state,entries);
+ const next=result.accepted?result.state:reserve(state,[]).state;
+ return {...next,sourcedReservation:entries.length>0&&result.accepted};
 }

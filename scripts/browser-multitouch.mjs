@@ -1,3 +1,4 @@
+import {openGame} from './browser-entry.mjs';
 // CDP's touch-point path supports releasing a named contact while its sibling stays down.
 import assert from 'node:assert/strict';
 import {checkpointKey,encodeCheckpoint} from '../engine/checkpoint.mjs';
@@ -12,7 +13,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.CH
 try{
  const page=await browser.newPage({viewport:{width:850,height:390},isMobile:true,hasTouch:true,ignoreHTTPSErrors:!!process.env.BROWSER_PROXY});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto(process.env.GAME_URL??'http://127.0.0.1:8123/');
+ await openGame(page);
  const version=await page.locator('.brand small').innerText();
  await page.locator('#skip-guide').tap();
  await page.locator('#strand-weapon').tap();

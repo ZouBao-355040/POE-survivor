@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {flaskEquipment} from './flask-equipment.mjs';
 import {actOneBaseData} from './act-one-base-data.mjs';
 export const equipmentBases=new Map([...actOneBaseData,...flaskEquipment].map(base=>[base.id,base]));
@@ -17,7 +18,7 @@ function rollRange(def,prefix,random){
  const l=def[prefix+'Min'],h=def[prefix+'Max'];
  return Number.isFinite(l)?l+Math.floor(random()*((h??l)-l+1)):0;
 }
-export function baseDefenceFor(base,random=Math.random){
+export function baseDefenceFor(base,random=defaultRandom){
  const def=base.defence??{};
  return Object.fromEntries([['armour','ArmourBase'],['evasion','EvasionBase'],['energyShield','EnergyShieldBase']]
   .map(([key,prefix])=>[key,rollRange(def,prefix,random)]).filter(([,value])=>value>0));
