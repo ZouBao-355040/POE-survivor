@@ -48,7 +48,7 @@ export function canEnterTown(state){
 export function stepBeach(state,dt,options){
  if(state.zone!=='beach'||state.paused||state.dead)return state;
  const next=stepWorld(state,dt,{...options,enemyStats:null,
-  // The tutorial awards XP without interrupting the route with a reward prompt.
+  // Bank opening-beach experience until the first town entry.
   experienceRequired:null});
  const opened=next.events.some(e=>e.type==='kill'&&e.target===hillockId);
  if(!opened&&state.strand){
@@ -83,7 +83,7 @@ export function beginTrial(state,rules=coastRules,mapMods){
  if(!Number.isSafeInteger(maxActive)||maxActive<1||!Number.isSafeInteger(refillAt)||refillAt<0||refillAt>=maxActive)
   throw new RangeError('Active ceiling must exceed the non-negative refill line');
  return {...state,zone:'trial',fieldExploration:undefined,time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
-  paused:false,combatVisual:undefined,lootChests:[],openedChests:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
+  paused:false,combatVisual:undefined,lootChests:[],rewardedKills:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
   player:{...clearTransientRecovery(state.player),x:0,y:0},encounter:{...budget,generated:0,arrivals:0,
    duration:rules.duration,maxActive,refillAt,phase:'waves',bossReason:null,heldEnemy:null,
    stageId:rules.id??'coast',stageName:rules.name??'暮光海灘',theme:rules.theme??'coast',
@@ -262,7 +262,7 @@ function stepExploration(state,dt,options){
 }
 export function stepTrial(state,dt,options={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('Trial step must be between 0 and 50ms');
- if(state.zone!=='trial'||state.paused||state.dead||state.progression?.pendingChoices>0||state.encounter?.phase==='cleared')return {...state,events:[]};
+ if(state.zone!=='trial'||state.paused||state.dead||state.encounter?.phase==='cleared')return {...state,events:[]};
  if(state.encounter?.mode==='exploration')return stepExploration(state,dt,options);
  const random=options.random??Math.random;
  // Load the starting monsters immediately, then check the threshold again after combat.

@@ -5,7 +5,7 @@ import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,offhandMatches,activeEquipment} from './engine/equipment-bases.mjs';
 import {firstTown,normalizeLastTown,lastTownName,rememberTown} from './engine/town-portal.mjs';
-import {spawnLootChest,nearbyChest,openLootChest} from './engine/loot-chests.mjs';
+import {dropMonsterReward} from './engine/monster-rewards.mjs';
 import {bagEntries,bagLayout,bagFits,gearChangeFits,bagCanAdd,removeBagEntry,pickupName,resalePrice,placeFieldLoot,placeFieldEntries,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
 import {townNpcs,initVendorStock,vendorOffers,buyVendorOffer} from './engine/town-vendors.mjs';
 import {spikePhase,nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
@@ -34,14 +34,14 @@ import {grantExperience} from './engine/progression.mjs';
 import {actOne,advanceRoute,trialStage,areaById} from './engine/act-one.mjs';
 import {places,gate,hillockId,canEnterTown,openingBeach,awakeHungryCorpse,retryBeach,stepBeach,beginExploration,stepTrial} from './engine/campaign.mjs?v=0.5.35';
 import {gearSlots,wearSlots,wornSlot,newTownServices,seedFlasks,addGear,emptyBattleLoot,queueTrialLoot,claimBattleLoot,equipGear,transferGear,transferGem,socketStoredGem,equippedSocketLayout,itemAffix,gearDefenceLabel} from './engine/town-services.mjs?v=0.5.35';
-import {claimLevelCurrency,rollCurrencyChoices,currencies,currencyBalance,creditCurrency} from './engine/currency.mjs?v=0.5.10';
+import {currencies,currencyBalance,creditCurrency} from './engine/currency.mjs?v=0.5.10';
 import {applyLoadout,equipmentCore} from './engine/player-loadout.mjs?v=0.5.35';
 import {allocate as allocateTalent,points as talentPoints,refundPassive} from './engine/passive-tree.mjs?v=0.5.35';
 import {renderTalentTree} from './talent-ui.mjs?v=0.5.35';
 import {craftCategories,craftAvailability,craftGear,affixCatalog,affixText} from './engine/gear-crafting.mjs?v=0.5.35';
 
 const $=s=>document.querySelector(s);
-const panel=$('#gem-panel'),toggle=$('#gear-open'),canvas=$('canvas'),ctx=canvas.getContext('2d'),status=$('#status'),reward=$('#reward');
+const panel=$('#gem-panel'),toggle=$('#gear-open'),canvas=$('canvas'),ctx=canvas.getContext('2d'),status=$('#status');
 const town=$('#town'),townDialog=$('#town-dialog'),guideChoice=$('#guide-choice'),gameMenu=$('#game-menu');
 let modifiers=new ModifierStore(),enemyModifiers=new ModifierStore();
 const names={Bow:'弓',Wand:'法杖',Claw:'爪',Shield:'盾牌','One Hand Sword':'單手劍','One Hand Axe':'單手斧',Unarmed:'空手'};
@@ -49,10 +49,10 @@ const socketNames={weapon:'武器',body:'胸甲',helmet:'頭盔',gloves:'手套'
 const gemName=id=>gemById.get(id)?.name??'普通攻擊';
 const mapCleared=()=>state.encounter?.phase==='cleared';
 const mapHasLoot=()=>!!(state.lootChests?.length||state.fieldDrops?.length);
-const canInteract=()=>!portraitLock()&&state.zone!=='town'&&!state.practice&&!panel.open&&!townDialog.open&&!guideChoice.open&&!gameMenu.open&&!state.dead&&!(state.progression.pendingChoices>0);
+const canInteract=()=>!portraitLock()&&state.zone!=='town'&&!state.practice&&!panel.open&&!townDialog.open&&!guideChoice.open&&!gameMenu.open&&!state.dead;
 const orientationQuery=matchMedia('(orientation: portrait) and (pointer: coarse)');
 const portraitLock=()=>orientationQuery.matches;
-const enabled=()=>!portraitLock()&&state.zone!=='town'&&(!mapCleared()||mapHasLoot())&&!panel.open&&!townDialog.open&&!guideChoice.open&&!gameMenu.open&&!state.dead&&!(state.progression.pendingChoices>0);
+const enabled=()=>!portraitLock()&&state.zone!=='town'&&(!mapCleared()||mapHasLoot())&&!panel.open&&!townDialog.open&&!guideChoice.open&&!gameMenu.open&&!state.dead;
 const div=(txt,cls)=>{const n=document.createElement('div');n.textContent=txt;if(cls)n.className=cls;return n;};
 const button=(txt,fn,options={})=>{const b=document.createElement('button');b.type='button';b.textContent=txt;b.onclick=fn;
  if(options.selected!==undefined)b.setAttribute('aria-pressed',options.selected);
@@ -66,7 +66,7 @@ function card(g,fn,selected=false,training=false){
  if(!training&&g.experience!==undefined){const xp=document.createElement('small');xp.textContent=(g.level??1)>=gemLevelCap?'已達最高等級':'經驗 '+g.experience+'/'+gemXpRequired(g.level??1);b.append(xp);}
  return b;
 }
-let inventory,hooks,state,townItems,activeCurrencyChoices=null,guide=false,tab='owned',search='',filter='all';
+let inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
 let suspendedCampaign=null,returnFromBranch=null,townPortal=null;
 let shopTab='active',shopSearch='',shopCompatible=true,shopShowLocked=false;
 let dir={x:0,y:0},facing={x:1,y:0},manualQueued=null,origin=null,last=performance.now(),acc=0,toastUntil=0;
@@ -94,7 +94,7 @@ const updates=versionCheck({now:()=>performance.now(),read:async()=>{
 function saveTown(){
  if(state?.zone!=='town')return false;
  townItems=initVendorStock(townItems,state.progression.level);
- const ok=saves.save({state,town:townItems,inventory,choices:activeCurrencyChoices});
+ const ok=saves.save({state,town:townItems,inventory});
  saveMessage=ok?'已儲存 · 獅眼守望':'無法寫入存檔。其他分頁可能已儲存，或瀏覽器未允許儲存。';
  renderVersion();
  return ok;
@@ -126,7 +126,6 @@ function resumeCheckpoint(){
  hooks=rangerHooks({modifiers,inventory});
  state={...state,zone:'town',gateOpen:true,routeIndex:saved.routeIndex,furthestRoute:saved.routeIndex,waypoints:saved.waypoints,quests:saved.quests,ascendancyTrials:normalizeAscendancyTrials([...saved.ascendancyTrials,...localTrialProgress()]),chapterComplete:saved.routeIndex>=actOne.length,
   gold:saved.gold,lastTown:saved.lastTown,kills:saved.kills,progression:saved.progression,bossGearRewards:saved.bossGearRewards,enemies:[]};
- activeCurrencyChoices=saved.choices;
  updateEquipment({refill:true});
  saveMessage='已讀取存檔 · 獅眼守望';
  guideChoice.close();clearInput();renderVersion();return true;
@@ -161,6 +160,14 @@ $('#landscape-fullscreen').onclick=async()=>{
  showOrientation();
 };
 $('#landscape-prompt').addEventListener('cancel',e=>e.preventDefault());
+function showLevelGain(previous){
+ const gain=state.progression.level-previous;
+ if(gain<=0)return;
+ const message='升到 '+state.progression.level+' 級 · 獲得 '+gain+' 點天賦點';
+ notify(message);
+ // Town does not advance the combat clock.
+ if(state.zone==='town')setTimeout(()=>{if($('#toast').textContent===message)$('#toast').textContent='';},3000);
+}
 function notify(message){$('#toast').textContent=message;toastUntil=(state.time??0)+3;}
 const xpCost=l=>24+l*13;
 const ownedOrStored=()=>[...inventory.ownedIds(),...townItems.storedGems.keys()];
@@ -172,9 +179,9 @@ function reset(askGuide=true){
  if(townDialog.open)townDialog.close();if(guideChoice.open)guideChoice.close();if(gameMenu.open)gameMenu.close();
  clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory});
  state={zone:'beach',strand:{guided:false,weapon:false,exile:false,firstGem:false,support:false},gateOpen:false,routeIndex:0,furthestRoute:0,waypoints:[],quests:{flags:[],claimed:[]},ascendancyTrials:localTrialProgress(),chapterComplete:false,player:{x:0,y:0,speed:4,attackRange:12,life:70,maximumLife:70,mana:58,maximumMana:58,energyShield:0,accuracy:90,evasion:15,defence:{}},
-  enemies:openingBeach({guided:true}),lootChests:[],fieldDrops:[],openedChests:[],projectiles:[],flasks:starterFlasks(),gold:0,goldDrops:[],pendingLoot:emptyBattleLoot(),time:0,progression:newCampaignProgression(),kills:0};
+  enemies:openingBeach({guided:true}),lootChests:[],fieldDrops:[],rewardedKills:[],projectiles:[],flasks:starterFlasks(),gold:0,goldDrops:[],pendingLoot:emptyBattleLoot(),time:0,progression:newCampaignProgression(),kills:0};
  updateEquipment({refill:true});
- $('#toast').textContent='';reward.hidden=true;town.inert=false;activeCurrencyChoices=null;
+ $('#toast').textContent='';
  if(askGuide){$('#campaign-character').textContent=campaignCharacter.name;guideChoice.showModal();showOrientation();}
 }
 function startGuide(want){
@@ -188,8 +195,9 @@ guideChoice.addEventListener('cancel',e=>{e.preventDefault();if(!resumeCheckpoin
 $('#resume-checkpoint').onclick=resumeCheckpoint;
 $('#replace-checkpoint').onclick=()=>{if(replaceRequested)newRun();else{replaceRequested=true;setupStartup();}};
 function enterTown(options){
+ const previousLevel=state.progression.level;
  const fromWaypoint=options?.waypoint===true&&atWaypoint(state);
- const fromPortal=options?.portal===true&&state.zone==='trial'&&!state.dead&&!state.progression.pendingChoices;
+ const fromPortal=options?.portal===true&&state.zone==='trial'&&!state.dead;
  if(state.zone==='beach'){
   if(!canEnterTown(state))return;
   state.progression=grantExperience(state.progression,state.beachXP??0,xpCost);
@@ -211,7 +219,7 @@ function enterTown(options){
   state.openingLoot='西拉克戰利品：'+loot.gold+' 金幣'+(loot.item?'、'+loot.item.name+'、'+loot.orb:'');
  }
  state.lootReceipt=claimed.claimedGold||claimed.claimedOrbs||claimed.claimedGems||claimed.claimedGear?'回城已收取：'+claimed.claimedGold+' 金幣、'+claimed.claimedOrbs+' 顆通貨、'+claimed.claimedGems+' 顆寶石'+(claimed.claimedGear?'、'+claimed.claimedGear+' 件裝備':''):'';
- acc=0;clearInput();$('#toast').textContent='';saveTown();updates.check();
+ acc=0;clearInput();$('#toast').textContent='';showLevelGain(previousLevel);saveTown();updates.check();
 }
 function startStage(route,{atArrivalWaypoint=false}={}){
  const next=trialStage(route.routeIndex??0);
@@ -222,13 +230,13 @@ function startStage(route,{atArrivalWaypoint=false}={}){
  state=beginExploration(route,next);state.player={...state.player,...(atArrivalWaypoint?state.encounter.waypoint:null),shieldInterruptedAt:0,shieldCharging:false};acc=0;clearInput();$('#toast').textContent='';
 }
 function portalToTown(){
- if(!panel.open||state.zone!=='trial'||state.dead||state.progression.pendingChoices)return;
+ if(!panel.open||state.zone!=='trial'||state.dead)return;
  closeGems();
  townPortal={area:state,parent:returnFromBranch};
  enterTown({portal:true,townId:normalizeLastTown(state.lastTown)});
 }
 function resumeTownPortal(){
- if(!townPortal||state.zone!=='town'||state.progression.pendingChoices)return;
+ if(!townPortal||state.zone!=='town')return;
  saveTown();
  const {area,parent}=townPortal,hub=state;
  townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory});
@@ -239,9 +247,8 @@ function resumeTownPortal(){
  updateEquipment({refill:true});acc=0;clearInput();notify('返回'+area.encounter.stageName);
 }
 $('#resume-town-portal').onclick=resumeTownPortal;
-function leaveTown(){if(state.zone==='town'&&!state.progression.pendingChoices)startStage(state);}
+function leaveTown(){if(state.zone==='town')startStage(state);}
 function nextZone(){
- if(state.progression.pendingChoices)return;
  const route=advanceRoute(state);
  if(route!==state)startStage({...route,furthestRoute:furthestRouteIndex(route)});
 }
@@ -255,7 +262,7 @@ function visitBranch(){
  acc=0;clearInput();notify('進入'+rules.name);
 }
 function leaveBranch(){
- if(!returnFromBranch||state.dead||state.progression.pendingChoices>0||
+ if(!returnFromBranch||state.dead||
    (state.encounter?.phase!=='cleared'&&!nearArea({x:0,y:0})))return;
  const child=state,previous=returnFromBranch,branch=previous.encounter.branch;
  returnFromBranch=null;hooks=rangerHooks({modifiers,inventory});
@@ -276,7 +283,7 @@ $('#trial-plaque').onclick=()=>{
  state=result;keepTrialProgress();clearInput();notify('昇華試煉已完成 · 回程傳送門已開啟');
 };
 function openWorldMap({activate=false}={}){
- if(townDialog.open||panel.open||guideChoice.open||gameMenu.open||state.progression.pendingChoices)return;
+ if(townDialog.open||panel.open||guideChoice.open||gameMenu.open)return;
  if(activate){
   if(!atWaypoint(state))return;
   state=touchWaypoint(state);
@@ -385,7 +392,7 @@ function closeGems(){
  state={...state,paused:false};acc=0;clearInput();if(state.zone==='town')saveTown();toggle.focus();
 }
 function openGems(){
- if(panel.open||townDialog.open||guideChoice.open||gameMenu.open||state.progression.pendingChoices)return;
+ if(panel.open||townDialog.open||guideChoice.open||gameMenu.open)return;
  gemEditor.setEnabled(false);packDetail=null;
  state={...state,paused:true};acc=0;clearInput();tab='owned';renderGems();panel.showModal();
 }
@@ -576,7 +583,7 @@ function practice(id){
  closeGems();
  if(!state.practice){
   if(state.zone==='town')saveTown();
-  suspendedCampaign={state,townItems,inventory,hooks,modifiers,enemyModifiers,activeCurrencyChoices,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
+  suspendedCampaign={state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
    toast:$('#toast').textContent,toastUntil};
  }
  modifiers=new ModifierStore();enemyModifiers=new ModifierStore();reset(false);
@@ -592,7 +599,7 @@ function leavePractice(){
  if(!state.practice||!suspendedCampaign)return;
  const saved=suspendedCampaign;
  suspendedCampaign=null;
- ({state,townItems,inventory,hooks,modifiers,enemyModifiers,activeCurrencyChoices,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
+ ({state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
  $('#toast').textContent=saved.toast;
  closeMenu();renderVersion();
 }
@@ -615,26 +622,6 @@ function renderLibrary(){
  }
  if(tab==='library')for(const [k,n] of [['all','全部'],['active','主動'],['support','輔助'],['enabled','已接入']])toolbar.append(button(n,()=>{filter=k;for(const b of toolbar.querySelectorAll('button'))b.setAttribute('aria-pressed',b.textContent===n);refresh();},{selected:filter===k}));
  input.addEventListener('input',()=>{search=input.value;refresh();});panel.append(toolbar,summary,result);refresh();
-}
-function renderLevelReward(){
- reward.replaceChildren();
- const choices=activeCurrencyChoices??rollCurrencyChoices();
- activeCurrencyChoices=choices;
- if(state.zone==='town')saveTown();
- const level=state.progression.level-state.progression.pendingChoices+1;
- reward.append(heading('等級 '+level+' · 通貨三選一'),div('選一顆通貨，直接存入倉庫。','muted'));
- const options=div('','currency-choices');
- for(const orb of choices)options.append(button(orb+' ×1',()=>{
-  if(activeCurrencyChoices!==choices||!state.progression.pendingChoices||state.dead)return;
-  const result=claimLevelCurrency(state.progression,townItems.storedOrbs,choices,orb);
-  state.progression=result.progression;
-  townItems={...townItems,storedOrbs:result.wallet};
-  notify('已取得 '+orb);
-  activeCurrencyChoices=null;
-  if(state.progression.pendingChoices>0)renderLevelReward();
-  else {activeCurrencyChoices=null;reward.hidden=true;town.inert=false;}
- }));
- reward.append(options);
 }
 function renderShop(){
  const surface=townDialog;surface.classList.remove('craft-dialog');
@@ -944,14 +931,14 @@ function renderTalents(){
  if(state.practice)townDialog.append(div('技能試射不會保留或使用主線天賦點。','muted'));
 }
 function openService(render){
- if(state.zone!=='town'||state.progression.pendingChoices)return;
+ if(state.zone!=='town')return;
  clearInput();render();townDialog.showModal();
 }
 for(const npc of Object.keys(townNpcs))$('#npc-'+npc).onclick=()=>openService(()=>renderNpc(npc));
 $('#stash-keeper').onclick=()=>openService(renderStash);
 $('#forge-open').onclick=()=>openService(()=>renderCraft());
 function openCharacterPanel(draw){
- if(townDialog.open||guideChoice.open||panel.open||gameMenu.open||state.progression.pendingChoices)return;
+ if(townDialog.open||guideChoice.open||panel.open||gameMenu.open)return;
  clearInput();acc=0;draw();townDialog.showModal();
 }
 $('#gear-open').onclick=openGems;
@@ -976,6 +963,31 @@ $('#apply-version').onclick=()=>{
  if(!availableVersion||state.zone!=='town'||!saveTown())return;
  const url=new URL('./',location.href);url.searchParams.set('v',availableVersion);location.replace(url);
 };
+// Browsers suppress native taps during a multi-contact gesture. Keep ordinary
+// single taps native (including scrolling and keyboard-accessible dialogs).
+const touchButtons=new Map();
+document.addEventListener('touchstart',event=>{
+ const live=new Set(Array.from(event.touches,t=>t.identifier));
+ for(const id of touchButtons.keys())if(!live.has(id))touchButtons.delete(id);
+ for(const touch of event.changedTouches){
+  const button=touch.target.closest?.('button');
+  if(button&&!button.disabled)touchButtons.set(touch.identifier,{button,multi:false});
+ }
+ if(live.size>1)for(const held of touchButtons.values())held.multi=true;
+},{passive:true});
+document.addEventListener('touchcancel',event=>{
+ for(const touch of event.changedTouches)touchButtons.delete(touch.identifier);
+},{passive:true});
+document.addEventListener('touchend',event=>{
+ for(const touch of event.changedTouches){
+  const held=touchButtons.get(touch.identifier);touchButtons.delete(touch.identifier);
+  if(!held?.multi)continue;
+  // Cancel only this button's compatibility click, before activating it.
+  event.preventDefault();
+  const hit=document.elementFromPoint(touch.clientX,touch.clientY);
+  if(held.button.isConnected&&!held.button.disabled&&held.button.contains(hit))held.button.click();
+ }
+},{passive:false});
 document.addEventListener('click',e=>{
  if(e.target.closest?.('button'))queueMicrotask(()=>{if(state.zone==='town')saveTown();});
 });
@@ -1076,14 +1088,14 @@ function simulate(){
    const ups=inventory.grantExperience(ev.experience,state.progression.level,{skillIds:attackSlots.map(slot=>linkedShortcut(inventory,slot,shortcuts)?.active.id).filter(Boolean)});
    if(ups.length)notify(ups.map(g=>g.name+' 升到 '+g.level+' 級').join('、'));
    if(state.zone==='beach'||state.zone==='trial'){
-    state.gold+=ev.gold;
+    if(!ev.boss&&ev.rarity!=='unique')state.gold+=ev.gold;
     if(state.zone==='beach'&&state.strand&&ev.target==='shore-1'&&!state.strand.gemDropped){
      state={...placeFieldLoot(state,ev,{gems:[gemById.get('burning-arrow')]}),strand:{...state.strand,gemDropped:true}};
      notify('飢餓的屍體掉了燃燒箭矢，走近可以撿起。');
     }
     if(ev.boss||ev.rarity==='unique'){
-     const next=spawnLootChest(state,ev);
-     if(next!==state)notify((ev.name??'傳奇怪物')+'已擊敗 · 地上掉落戰利品寶箱');
+     const next=dropMonsterReward(state,ev,{catalog,ownedIds:fieldOwnedIds()});
+     if(next!==state)notify((ev.name??'傳奇怪物')+'已擊敗 · 金幣已收取，其餘戰利品可在地面撿取');
      state=next;
     }else if(state.zone==='trial'){
      const gem=selectDroppedGem(ev,catalog,fieldOwnedIds(),{progression:state.progression,campaign:shopCampaign(state)});
@@ -1093,6 +1105,7 @@ function simulate(){
    }
   }
  }
+ showLevelGain(previousLevel);
  if(!enabled())clearInput();
 }
 const fieldOwnedIds=()=>[...ownedOrStored(),...(state.fieldDrops??[]).filter(x=>x.kind==='gem').map(x=>x.data.id)];
@@ -1116,11 +1129,9 @@ function renderLootActions(){
  $('#strand-weapon').hidden=!strandCan('weapon');
  $('#strand-exile').hidden=!strandCan('exile');
  $('#strand-chest').hidden=!strandCan('support');
- const chest=$('#loot-chest-open'),ground=$('#ground-pickup');
- const available=canInteract(),near=available?nearbyChest(state):null;
+ const ground=$('#ground-pickup');
+ const available=canInteract();
  const drops=available?nearbyFieldDrops(state):[];
- chest.hidden=!near;
- if(near)chest.textContent=near.chapter?'開啟章節寶箱':'開啟戰利品寶箱';
  ground.hidden=!drops.length;
  const signature=drops.map(x=>x.floorId+':'+pickupName(x)).join('|');
  if(signature===groundSignature)return;
@@ -1147,19 +1158,6 @@ function renderLootActions(){
   ground.append(row);
  }
 }
-$('#loot-chest-open').onclick=()=>{
- if(!canInteract())return;
- const seen=new Set(fieldOwnedIds());
- const chest=nearbyChest(state);
- if(!chest)return;
- const pool=catalog.filter(g=>!seen.has(g.id)&&!g.tags?.some(tag=>['awakened','vaal','exceptional','pact'].includes(tag))&&
-  !/Alt[A-Z]$/.test(g.sourceKey??'')&&(g.requiredLevel??1)<=Math.max(1,chest.level));
- const result=openLootChest(state,{gems:pool});
- if(!result)return;
- state=placeFieldLoot({...result.state,gold:result.state.gold+result.loot.gold},result.chest,result.loot);
- notify('金幣 +'+result.loot.gold+' · 其餘戰利品請在地面撿取');
- renderLootActions();
-};
 let mapSettings=loadMapSettings(),showOverlay=false;
 function syncMapControls(){
  for(const key of Object.keys(mapControls)){
@@ -1172,7 +1170,11 @@ for(const key of Object.keys(mapControls))$('#map-'+key).oninput=event=>{
  saveMapSettings(mapSettings);syncMapControls();
 };
 $('#map-reset').onclick=()=>{mapSettings=normalizeMapSettings();saveMapSettings(mapSettings);syncMapControls();};
-$('#overlay-toggle').onclick=()=>{showOverlay=!showOverlay;$('#overlay-toggle').setAttribute('aria-pressed',String(showOverlay));};
+const minimapButton=$('#minimap-toggle'),overlayButton=$('#overlay-toggle');
+minimapButton.onclick=overlayButton.onclick=()=>{
+ showOverlay=!showOverlay;
+ for(const b of [minimapButton,overlayButton])b.setAttribute('aria-pressed',String(showOverlay));
+};
 syncMapControls();
 let previousZone=null,viewCamera=null,lastDrawTime;
 function render(){
@@ -1186,6 +1188,13 @@ function render(){
  previousZone=zone;lastDrawTime=now;
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#101417';ctx.fillRect(0,0,w,h);
  ctx.save();ctx.translate(fit.left,fit.top);ctx.scale(fit.scale,fit.scale);ctx.beginPath();ctx.rect(0,0,960,540);ctx.clip();
+ minimapButton.hidden=!(trial||state.fieldExploration)||state.zone==='town';
+ if(!minimapButton.hidden){
+  const coast=trial?.layout==='coast';
+  const [x,y,width,height]=coast?[948-85*1.65,54,85*1.65,65*1.65]:[719,21,241,168];
+  Object.assign(minimapButton.style,{left:(fit.left+x*fit.scale)+'px',top:(fit.top+y*fit.scale)+'px',
+   width:(width*fit.scale)+'px',height:(height*fit.scale)+'px'});
+ }
  drawGreybox(ctx,state,viewCamera);drawCoastMap(ctx,state,mapSettings,false);
  if(showOverlay||gameMenu.open)drawCoastMap(ctx,state,mapSettings,true);
  ctx.restore();
@@ -1254,12 +1263,12 @@ function render(){
  const branchEntry=$('#branch-entry'),branchReturn=$('#branch-return');
  branchEntry.hidden=!(trial?.branch&&nearArea(trial.branch)&&enabled()&&!mapCleared());
  branchEntry.textContent=trial?.branch?'進入'+trial.branch.name:'進入支線';
- branchReturn.hidden=!(trial?.parent&&!state.dead&&!state.progression.pendingChoices&&(trial.phase==='cleared'||nearArea({x:0,y:0})));
+ branchReturn.hidden=!(trial?.parent&&!state.dead&&(trial.phase==='cleared'||nearArea({x:0,y:0})));
  branchReturn.textContent=trial?.ascendancy?.plaqued?'使用回程傳送門':trial?.parent?'返回'+(areaById(trial.parent)?.name??'主路'):'返回主路';
  $('#trial-plaque').hidden=!nearTrialPlaque(state);
 
  const waypointButton=$('#waypoint-entry');
- waypointButton.hidden=!atWaypoint(state)||state.progression.pendingChoices>0;
+ waypointButton.hidden=!atWaypoint(state);
  waypointButton.textContent=state.waypoints?.includes(trial?.stageId)?'使用傳送之陣':'啟用傳送之陣';
 
  $('#beach-retry').hidden=state.zone!=='beach'||!state.dead;
@@ -1301,10 +1310,6 @@ function render(){
  const back=$('#return-town');back.hidden=!trial||(!state.dead&&(trial.phase!=='cleared'||!!trial.parent));
  if(!back.hidden)back.textContent=state.dead?'返回獅眼守望 · 重試':'返回獅眼守望';
  if(state.time>=toastUntil)$('#toast').textContent='';
- const showReward=(state.zone==='trial'||state.zone==='town')&&state.progression.pendingChoices>0&&!state.dead;
- if(showReward&&reward.hidden)renderLevelReward();
- reward.hidden=!showReward;town.inert=showReward;
- if(!showReward)activeCurrencyChoices=null;
 }
 function frame(now){
  try{

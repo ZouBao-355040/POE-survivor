@@ -36,7 +36,7 @@ export function settleSpikes(state){
 }
 export function nearTrialPlaque(state){
  const p=state.player,a=state.encounter?.ascendancy;
- return !!(p&&a&&!a.plaqued&&!state.dead&&!state.progression?.pendingChoices&&Math.hypot(p.x-a.plaque.x,p.y-a.plaque.y)<=1.5);
+ return !!(p&&a&&!a.plaqued&&!state.dead&&Math.hypot(p.x-a.plaque.x,p.y-a.plaque.y)<=1.5);
 }
 export function toggleTrialPlaque(state){
  if(!nearTrialPlaque(state))return state;

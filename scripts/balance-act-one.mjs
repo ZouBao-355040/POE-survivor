@@ -7,11 +7,9 @@ import {gemById} from '../engine/projectile-catalog.mjs';
 import {starterFlasks} from '../engine/flasks.mjs';
 import {rangerHooks} from '../engine/ranger.mjs';
 import {ModifierStore} from '../engine/modifiers.mjs';
-import {resolveLevelChoice} from '../engine/progression.mjs';
 import {allocateTalent,talentPoints} from '../engine/act-one-talents.mjs';
 import {allocate,points,tracePath} from '../engine/passive-tree.mjs';
 import {applyLoadout} from '../engine/player-loadout.mjs';
-import {rollCurrencyChoices,claimLevelCurrency} from '../engine/currency.mjs';
 import {craftAvailability,craftGear} from '../engine/gear-crafting.mjs';
 import {newTownServices,emptyBattleLoot,queueTrialLoot,claimBattleLoot,equipGear,gearSlots} from '../engine/town-services.mjs';
 
@@ -33,14 +31,6 @@ for(const id of builds)for(const selfFound of checkIgnite||checkGuard||checkYout
  const rows=[];
  const opts={...rangerHooks({modifiers,inventory,random}),enemyModifiers:new ModifierStore(),random,manaRegen:2.85,
   experienceRequired:l=>24+l*13,deferLoot:true};
- const claimChoices=()=>{
-  while(state.progression.pendingChoices){
-   if(!selfFound){state={...state,progression:resolveLevelChoice(state.progression)};continue;}
-   const choices=rollCurrencyChoices(lootRandom),choice=['點金石','蛻變石','富豪石','增幅石','改造石'].find(g=>choices.includes(g));
-   const result=claimLevelCurrency(state.progression,town.storedOrbs,choices,choice);
-   town={...town,storedOrbs:result.wallet};state={...state,progression:result.progression};
-  }
- };
  for(const area of actOne){
   if(selfFound&&!state.progression.talents?.length&&talentPoints(state.progression).remaining)
    state={...state,progression:allocateTalent(state.progression,'39821')};
@@ -64,7 +54,6 @@ for(const id of builds)for(const selfFound of checkIgnite||checkGuard||checkYout
   state=beginTrial({...state,player,flasks:starterFlasks(),zone:'town'},area);
   let bossAt,bossKO,minLife=player.life;
   for(let i=0;i<18000&&!state.dead&&state.encounter.phase!=='cleared';i++){
-   claimChoices();
    const g=state.encounter.glyphs.find(g=>!g.taken);
    const dir=g?{x:g.x-state.player.x,y:g.y-state.player.y}:{x:Math.cos(i/54),y:Math.sin(i/54)};
    const flaskHitReadyAt=state.player.flaskHitReadyAt;
@@ -86,7 +75,6 @@ for(const id of builds)for(const selfFound of checkIgnite||checkGuard||checkYout
   }
   rows.push({area:area.name,seconds:Math.round(state.time),bossSeconds:bossKO!==undefined&&bossAt!==undefined?Math.round(bossKO-bossAt):null,minLife:Math.round(minLife),phase:state.encounter.phase});
   if(state.dead||state.encounter.phase!=='cleared')break;
-  claimChoices();
   if(selfFound){
    const result=claimBattleLoot(town,state.gold,state.pendingLoot,lootRandom);
    town=result.town;drops+=result.claimedGear;

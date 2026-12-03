@@ -135,10 +135,11 @@ findPickup('燃燒箭矢').onclick();render();
 if(guideTest){assert.ok(id('gem-panel').open);assert.match(id('gem-panel').flatten().map(x=>x.textContent).join(' '),/調整寶石/);}
 
 if(fieldTest){
- const chest=id('loot-chest-open'),side=id('strand-chest');
+ const side=id('strand-chest');
+ const gearOnGround=()=>!ground.hidden&&ground.flatten().some(n=>n.textContent==='查看');
  let visited=false;
  move('ArrowRight',true);
- for(let i=0;i<2200&&chest.hidden;i++){
+ for(let i=0;i<2200&&!gearOnGround();i++){
   if(i===920)move('ArrowRight',false);
   if(i===1200)move('ArrowLeft',true);
   if(i===1400){move('ArrowLeft',false);move('ArrowRight',true);}
@@ -149,10 +150,8 @@ if(fieldTest){
  }
  move('ArrowLeft',false);move('ArrowRight',false);
  assert.ok(visited,'the halfway chest is reachable and provides its support gem');
- assert.equal(chest.hidden,false,id('status').textContent+' '+id('toast').textContent);
- const gold=()=>Number(id('gold-hud').textContent.split(' ').at(-1));
- const before=gold();
- chest.onclick();render();assert.ok(gold()>before);
+ assert.ok(gearOnGround(),id('status').textContent+' '+id('toast').textContent);
+ assert.ok(Number(id('gold-hud').textContent.split(' ').at(-1))>=18);
  assert.equal(ground.hidden,false);
  const pickup=ground.flatten().find(n=>n.textContent.startsWith('撿取 ')&&n.parent?.flatten().some(n=>n.textContent==='查看'));
  assert.ok(pickup);pickup.parent.flatten().find(n=>n.textContent==='查看').onclick();
@@ -165,7 +164,7 @@ if(fieldTest){
  bag.flatten().find(n=>n.textContent==='丟到地上').onclick();
  bag.flatten().find(n=>n.textContent==='關閉').onclick();render();
  assert.ok(ground.flatten().some(n=>n.textContent===pickup.textContent));
- console.log('Actual entry loop: defeated Hillock, opened chest, credited gold, inspected, picked up, and dropped gear.');
+ console.log('Actual entry loop: defeated Hillock, looted preplaced chest, received boss gold directly, inspected, picked up, and dropped gear.');
  process.exit(0);
 }
 if(!id('gem-panel').open)id('gear-open').onclick();
