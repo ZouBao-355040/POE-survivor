@@ -22,7 +22,7 @@ export function resolveAttackImpact({attacker,target,skill,modifiers,rolls,conte
  const tags=context.tags??[];
  const bowIncrease=source==='attack'&&tags.includes('bow')&&!tags.includes('minion')?modifiers.breakdown('attackAccuracy',context).increased:0;
  const accuracy=bowIncrease?Math.round((attacker.baseAccuracy??attacker.accuracy??0)*(1+(attacker.increasedAccuracy??0)+bowIncrease)):attacker.accuracy;
- const hit=resolveHit({source,moreEvadeChance:recently?1.1:1,accuracy,evasion:dodgeRating,entropy:target.entropy??0,criticalChance:(skill.criticalChance??0)+(fullLife?(skill.baseCriticalChance??0)*(rules.criticalFull??0):0),cannotEvade:rules.resolute,cannotCrit:rules.resolute||rules.precise,criticalRoll:rolls.critical,confirmationRoll:rolls.confirmation});
+ const hit=resolveHit({source,moreEvadeChance:recently?1.1:1,accuracy,evasion:dodgeRating,entropy:target.entropy??0,criticalChance:(skill.criticalChance??0)+(target.brittle??0)*(skill.criticalChanceScale??1)+(fullLife?(skill.baseCriticalChance??0)*(rules.criticalFull??0):0),cannotEvade:rules.resolute,cannotCrit:rules.resolute||rules.precise,criticalRoll:rolls.critical,confirmationRoll:rolls.confirmation});
  if(skill.source==='spell'&&(rolls.suppress??1)<(target.defence?.spellDodge??0)){hit.hit=false;hit.critical=false;hit.dodged=true;}
  const nextTarget={...target,entropy:hit.entropy};
  if(!hit.hit)return {performed:true,hit,attacker:attacker,target:nextTarget};
@@ -48,6 +48,6 @@ export function resolveAttackImpact({attacker,target,skill,modifiers,rolls,conte
  const ailmentScale=(skill.elementalOverloadActive?1.4:1)*(skill.damageMultiplier??1)*(skill.projectileDamageMultiplier??1)*(1+(skill.increasedProjectileDamage??0));
  const burnContext=igniteContext(context,source);
  const passiveChance=burnContext.tags.includes('minion')?0:modifiers.calculate(0,'igniteChance',burnContext);
- const ignite=!mitigation.blocked&&canInflictHitAilments&&(hit.critical||rolls.ignite<(skill.igniteChance??0)+passiveChance)?igniteFromPackets(packets.map(p=>({...p,amount:p.amount*ailmentScale})),modifiers,burnContext,criticalAilment,ailmentCriticalMultiplier):null;
+ const ignite=!mitigation.blocked&&!target.ailmentImmunity?.includes('ignite')&&!modifiers.calculate(0,'secretsOfSuffering',context)&&canInflictHitAilments&&(hit.critical||rolls.ignite<(skill.igniteChance??0)+passiveChance)?igniteFromPackets(packets.map(p=>({...p,amount:p.amount*ailmentScale})),modifiers,burnContext,criticalAilment,ailmentCriticalMultiplier):null;
  return {ignite:ignite?.rate>0&&ignite.duration>0?ignite:null,performed:true,hit,mitigation,damage,canInflictHitAilments,ailmentCriticalMultiplier,ailmentBase:aggregateDamage(packets),attacker:attacker,target:settlement.state,dead:settlement.dead,rechargeInterrupted:settlement.rechargeInterrupted};
 }

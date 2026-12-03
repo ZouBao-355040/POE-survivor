@@ -1,3 +1,4 @@
+import {applyElementalHit,defenceDuringAilments,ailmentStats} from './elemental-ailments.mjs';
 import {CombatEvents} from './events.mjs';
 import {defaultRandom} from './random.mjs';
 import {skillDotRate} from './dot.mjs?v=0.5.34';
@@ -322,9 +323,9 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    increasedHitDamage:(p.skill.increasedHitDamage??0)+distanceIncrease,
    criticalChance:p.phaseDone&&active.sourceKey==='IceSpear'?Math.min(1,p.skill.criticalChance*7):p.skill.criticalChance,
    criticalMultiplier:p.skill.criticalMultiplier+(p.phaseDone&&active.sourceKey==='IceSpear'?.3:0)};
-  const exposure=target.exposureUntil>time?{...target.defence?.resistances,...Object.fromEntries(elements.map(type=>[type,(target.defence?.resistances?.[type]??0)-(target.exposed?.includes(type)?.25:0)]))}:undefined;
-  const result=resolveAttackImpact({attacker:{...p.attacker,accuracy:player.accuracy,baseAccuracy:player.baseAccuracy,increasedAccuracy:player.increasedAccuracy,maximumLife:player.maximumLife,life:player.life,rules:p.leechProxy==='minion'?{...player.rules,perfectAgony:false}:player.rules},target:{...target,combatResistances:exposure},skill:s,modifiers,rolls:p.rolls,combatTime:time});
-  let t=result.target;delete t.combatResistances;
+  const ailments=ailmentStats(target,time);
+  const result=resolveAttackImpact({attacker:{...p.attacker,accuracy:player.accuracy,baseAccuracy:player.baseAccuracy,increasedAccuracy:player.increasedAccuracy,maximumLife:player.maximumLife,life:player.life,rules:p.leechProxy==='minion'?{...player.rules,perfectAgony:false}:player.rules},target:{...target,defence:defenceDuringAilments(target,time,ailments),brittle:ailments.baseCriticalChanceTaken},skill:s,modifiers,rolls:p.rolls,combatTime:time});
+  let t={...result.target,defence:target.defence};delete t.brittle;
   const source=p.leechProxy??'player';
   const payload={owner:'player',target:target.id,skill:s.id,tags:s.context?.tags,
    parentId:p.castId,rootId:p.castId,damage:result.mitigation?.total??0};
@@ -355,8 +356,11 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   const poison=poisonApplication({result,skill:s,player,modifiers,time,mult,chainBonus,pierceBonus,minion:p.leechProxy==='minion',random});
   if(poison)t={...t,dots:[...(t.dots??[]),poison]};
   if(active.drain&&!player.rules?.avatarFire){added('chaos',skillDotRate(active.baseDot*(active.gemDotScale??1)*mult,'chaos',modifiers,p.skill.context),active.duration,'essence-drain');if(!active.noHeal&&player.life>0)player.life=recover(player,'life',active.baseDot*.025).life;}
-  if(result.canInflictHitAilments&&result.damage?.cold>0&&(result.hit.critical||random()<(active.freezeChance??0)))t={...t,frozenUntil:Math.max(t.frozenUntil??0,time+.28*Math.max(.2,mult))};
-  if(result.canInflictHitAilments&&result.damage?.lightning>0&&(result.hit.critical||active.guaranteedShock))t={...t,shockedUntil:time+1.5};
+  const report=(ailment,effect,duration)=>combatEvents.emit('onAilment',source,{...child,ailment,effect,duration});
+  if(bleed)report('bleed',bleed.rate,bleed.end-time);
+  if(poison)report('poison',poison.rate,poison.end-time);
+  if(result.ignite)report('ignite',result.ignite.rate,result.ignite.duration);
+  t=applyElementalHit(t,result,s,modifiers,time,random,report);
   if(active.ensnare&&!p.secondary&&(p.pierce??0)===0&&(p.chain??0)===0&&(p.fork??0)===0)t={...t,ensnaredUntil:time+1.5};
   return {...t,ignites:[...(t.ignites??[]),...(result.ignite?[{rate:result.ignite.rate,start:time,end:time+result.ignite.duration}]:[])]};
  },onHitEffect(p,target,env){
@@ -501,7 +505,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   const radius=p.pulseRadius??p.radius??1.2,dotScale=a.gemDotScale??1;
   for(const e of targetWithin(env,p,radius)){
    if(p.type==='void')applyDot(p,e,env,'chaos',11, .21,false);
-   else if(p.type==='cold'){const i=env.enemies.indexOf(e);env.enemies[i]={...e,chilledUntil:env.time+.3};if(a.baseDot>0)applyDot(p,e,env,'cold',a.baseDot*dotScale,.25);}
+   else if(p.type==='cold'){const i=env.enemies.indexOf(e);env.enemies[i]={...e,groundChillUntil:env.time+.3,chilledUntil:Math.max(e.chilledUntil??0,env.time+.3)};if(a.baseDot>0)applyDot(p,e,env,'cold',a.baseDot*dotScale,.25);}
    else if(p.type==='fire')applyDot(p,e,env,'fire',Math.max(5,a.baseDot)*dotScale,.27,false);
    else if(p.type==='chaos'){
     applyDot(p,e,env,'chaos',Math.max(4,a.baseDot)*dotScale,.23,false);

@@ -72,6 +72,7 @@ export function compileAttack(active,weapon,supports,modifiers,random,context={}
  const costs=skillCosts(active,Math.floor(product('costMultiplier')*1e4+1e-9)/1e4,modifiers,ctx);
  return {source:spell?'spell':'attack',id:active.id,active,context:ctx,baseDamage,effectiveness,
   attackSpeedPerIncrease:speedSlope,attacksPerSecond:modifiers.calculate(speedBase,rateKey,ctx),
+  criticalChanceScale:modifiers.calculate(1,'criticalChance',ctx)-modifiers.calculate(0,'criticalChance',ctx),
   baseCriticalChance:criticalBase+(active.critBonus??0),
   criticalChance:Math.min(1,modifiers.calculate(criticalBase+(active.critBonus??0),'criticalChance',ctx)),criticalMultiplier:modifiers.calculate(1.5,'criticalMultiplier',ctx),
   costs,cost:costs.mana,noBlock:modifiers.calculate(0,'noBlock',ctx)>0,

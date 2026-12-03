@@ -79,7 +79,7 @@ test('Perfect Agony gates hit freeze/shock, but not independent debuffs or nativ
  const active={tags:['projectile'],freezeChance:1,guaranteedShock:true,drain:true,baseDot:10,duration:3,ensnare:true};
  const spell={...skill,source:'spell',baseDamage:{cold:10,lightning:10,chaos:10},active,criticalChance:0};
  const hooks=rangerHooks({modifiers:m,random:()=>0});
- const shoot=criticalChance=>hooks.onImpact(target,{skill:{...spell,criticalChance,damageMultiplier:1},rolls,attacker:{}},1,{...player,rules:{perfectAgony:true}});
+ const shoot=criticalChance=>hooks.onImpact({...target,ailmentThreshold:100},{skill:{...spell,criticalChance,damageMultiplier:1},rolls,attacker:{}},1,{...player,rules:{perfectAgony:true}});
  const plain=shoot(0),critical=shoot(1);
  assert.equal(plain.frozenUntil,undefined);assert.equal(plain.shockedUntil,undefined);
  assert.ok(critical.frozenUntil>1);assert.ok(critical.shockedUntil>1);
@@ -87,6 +87,6 @@ test('Perfect Agony gates hit freeze/shock, but not independent debuffs or nativ
  const env={time:1,enemies:[target],player:{...player,rules:{perfectAgony:true}}};
  hooks.onPulse({x:0,y:0,skill:{...spell,active:{...active,sourceKey:'test'}},type:'cold'},env);
  assert.ok(env.enemies[0].chilledUntil>1);
- const minion=hooks.onImpact(target,{skill:{...spell,damageMultiplier:1},rolls,leechProxy:'minion'},1,{...player,rules:{perfectAgony:true}});
+ const minion=hooks.onImpact({...target,ailmentThreshold:100},{skill:{...spell,damageMultiplier:1},rolls,leechProxy:'minion'},1,{...player,rules:{perfectAgony:true}});
  assert.ok(minion.frozenUntil>1);
 });

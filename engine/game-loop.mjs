@@ -1,3 +1,4 @@
+import {ailmentStats,defenceDuringAilments} from './elemental-ailments.mjs';
 import {ModifierStore} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
 import {recordFieldExploration} from './coast-layout.mjs';
@@ -68,12 +69,14 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  advancePlayerLeech(player,dt);
  enemies=enemies.map(e=>{
   let target=e;
-  const speed=e.engaged===false||e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*((e.chilledUntil>time||e.ensnaredUntil>time)?.7:1);
+  const ailments=ailmentStats(e,time);
+  const actionSpeed=Math.min(ailments.actionSpeed,e.groundChillUntil>time?.9:1);
+  const speed=e.engaged===false||e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*actionSpeed*(e.ensnaredUntil>time?.7:1);
   const retreating=!!(e.packHome&&distance(e.packHome,player)>11);
   const destination=retreating?e.packHome:player;
   const stop=retreating?.35:e.attackRange??.5;
   const movingUntil=time+(speed>0?Math.min(dt,Math.max(0,distance(e,destination)-stop)/speed):0);
-  const defence=e.exposureUntil>time?{...e.defence,resistances:{...e.defence?.resistances,...Object.fromEntries((e.exposed??[]).map(type=>[type,(e.defence?.resistances?.[type]??0)-.25]))}}:e.defence;
+  const defence=defenceDuringAilments(e,time,ailments);
   for(const i of igniteIntervals(e.ignites??[],time,time+dt)){
    if(target.life<=0)break;
    const rates=mitigateDot({fire:i.rate},defence);
@@ -92,7 +95,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   const moved=moveToward(target,destination,speed*(haste?1.15:1),dt,stop);
   return {...moved,...(constrain?constrain(target,moved,target.radius):null),retreating};
  });
- const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
+ const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const next=onImpact(t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
  const env={player,enemies,hit,time:time+dt};
  const fields=[],spawned=[];
  env.spawn=p=>spawned.push(p);
@@ -114,6 +117,8 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  let enemyArrows=state.enemyArrows??[];
  if(enemyModifiers){
   const rollHit=(attacker,skill)=>{
+   const outgoing=ailmentStats(attacker,time+dt).outgoingDamage;
+   if(outgoing!==1)skill={...skill,hitDamageMultiplier:(skill.hitDamageMultiplier??1)*outgoing};
    const end=chargeEffects(charges?.snapshot(time+dt));
    const def=player.defence??{};
    const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,
@@ -157,11 +162,12 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
    }
    if(cast.impactAt>time+dt){enemyCasts.push(cast);continue;}
    if(player.life>0&&Math.hypot(cast.x-player.x,cast.y-player.y)<=cast.radius)
-    rollHit({id:cast.source},{source:'spell',baseDamage:{[cast.element??'fire']:cast.damage},criticalChance:0,igniteChance:0});
+    rollHit(enemies.find(e=>e.id===cast.source)??{id:cast.source},{source:'spell',baseDamage:{[cast.element??'fire']:cast.damage},criticalChance:0,igniteChance:0});
   }
   for(const e of enemies){
    if(e.life<=0||player.life<=0||!e.attack||e.retreating||e.frozenUntil>time)continue;
-   e.attackCooldown=Math.max(0,(e.attackCooldown??0)-dt);
+   const actionSpeed=Math.min(ailmentStats(e,time).actionSpeed,e.groundChillUntil>time?.9:1);
+   e.attackCooldown=Math.max(0,(e.attackCooldown??0)-dt*actionSpeed);
    if(e.engaged===false||e.attackCooldown!==0||Math.hypot(e.x-player.x,e.y-player.y)>(e.attackRange??.5)+1e-8)continue;
    e.attackCooldown=1/e.attack.attacksPerSecond;
    if(e.arrow){
