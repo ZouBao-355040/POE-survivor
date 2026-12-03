@@ -1,3 +1,4 @@
+import {ModifierStore} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
 import {coastCameraTarget,coastTier,resumeEnemy,recordCoastExploration,coastLandmarks,coastPacks,inCoastArena,slideOnCoast} from './coast-layout.mjs';
 import {strandRoute,positionOnStrand} from './twilight-strand.mjs';
@@ -73,8 +74,11 @@ export function stepBeach(state,dt,options){
 export const coastRules=actOne[0];
 export const coastBossId='coast-boss';
 export function trialBudget({packs,packSize},{extraPacks=0,increasedPackSize=0}={}){
- const groups=Math.max(0,Math.floor(packs+extraPacks));
- const perGroup=Math.max(0,Math.floor(packSize*(1+increasedPackSize)));
+ const modifiers=new ModifierStore();
+ modifiers.replace('area:pack-budget',[{stat:'packs',kind:'flat',value:extraPacks},
+  {stat:'packSize',kind:'increased',value:increasedPackSize}]);
+ const groups=Math.floor(modifiers.calculate(packs,'packs'));
+ const perGroup=Math.floor(modifiers.calculate(packSize,'packSize'));
  return {groups,perGroup,total:groups*perGroup};
 }
 export function beginTrial(state,rules=coastRules,mapMods){
@@ -186,7 +190,7 @@ export function beginExploration(state,rules=coastRules,mapMods){
   const count=!coast?e.perGroup:rarity==='rare'?5:rarity==='magic'?3+Math.floor(random()*2):4+Math.floor(random()*3);
   return {x,y,rarity,enemies:Array.from({length:count},(_,i)=>{
    const band=group,angle=i*2.399963,r=i===0?0:1+Math.floor((i-1)/6);
-   const enemy=regionalEnemy(routeNormal(e,e.stageId+'-'+(group*e.perGroup+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
+   const enemy=regionalEnemy(routeNormal(e,e.stageId+'-'+(group*(coast?Math.max(6,e.perGroup):e.perGroup)+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
    if(!coast)return enemy;
    const kind=rarity==='rare'&&i>0?'normal':rarity;
    const maximumLife=Math.round(enemy.maximumLife*(kind==='rare'?2:kind==='magic'?1.4:1));

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Character,classAttributes,levelBaseStats,attributeBonuses} from './character.mjs';
+import {Character,classAttributes,levelBaseStats} from './character.mjs';
 test('all classes share natural growth without gaining attributes',()=>{
  for(const name of Object.keys(classAttributes)){
   const a=new Character(name,1).snapshot(),b=new Character(name,100).snapshot();
@@ -11,8 +11,10 @@ test('all classes share natural growth without gaining attributes',()=>{
  }
 });
 test('attribute bonuses use shared thresholds',()=>{
- assert.deepEqual(attributeBonuses({strength:10,dexterity:10,intelligence:10}),{life:5,mana:5,accuracy:20,meleePhysicalIncrease:.02,evasionIncrease:.02,energyShieldIncrease:.02});
- assert.equal(attributeBonuses({strength:14,dexterity:14,intelligence:14}).evasionIncrease,.02);
+ const witch=new Character('Witch',1);
+ witch.modifiers.replace('gear',[{stat:'energyShield',kind:'flat',value:100}]);
+ assert.equal(witch.snapshot().energyShield,106);
+ assert.equal(witch.snapshot().meleePhysicalIncrease,.02);
  assert.throws(()=>levelBaseStats(0),RangeError);
  assert.throws(()=>levelBaseStats(101),RangeError);
 });

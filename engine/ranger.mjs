@@ -112,7 +112,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   const support=ps.override===undefined?(base+ps.flat)*ps.multipliers.reduce((a,b)=>a*b,1)*skill.increasedProjectileSpeed:0;
   return Math.max(.001,(modifiers.calculate(base,'projectileSpeed',skill.context)+support)*(skill.projectileSpeedMultiplier??1));
  }
- return {combatEvents,momentum,charges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
+ return {combatEvents,modifiers,momentum,charges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
   const linked=cast?cast.linked:inventory?.current();
   let chosen=inventory?(linked?.active??basicBowAttack):active;
   const ctx={conditions:{fullLife:player.life>=player.maximumLife*(player.rules?.fullLifeThreshold??1)},maximumLife:player.maximumLife,maximumMana:player.maximumMana,maximumEnergyShield:player.maximumEnergyShield};
@@ -150,12 +150,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
     if(distance(player,target)>2.2)return null;
     chosen={...basicBowAttack,melee:true,noMeleeProjectile:true,tags:['attack','melee']};
    }
-   const bonus=chosen.tags.includes('spell')&&!chosen.tags.includes('attack')?player.addedSpell:player.addedAttack;
-   const baseAddedDamage={...chosen.baseAddedDamage};
-   for(const [key,[min,max]] of Object.entries(bonus??{}))if(min||max){
-    const [a,b]=baseAddedDamage[key]??[0,0];baseAddedDamage[key]=[a+min,b+max];
-   }
-   chosen={...chosen,baseAddedDamage};
+   chosen={...chosen,equipmentDamage:chosen.tags.includes('spell')&&!chosen.tags.includes('attack')?player.addedSpell:player.addedAttack};
   }
   const attackContext=chosen.tags.includes('attack')?{...ctx,tags:[weaponType.toLowerCase().replaceAll(' ','-')]}:ctx;
   const c=charges.snapshot(time);

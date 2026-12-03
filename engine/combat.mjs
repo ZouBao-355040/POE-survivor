@@ -27,7 +27,7 @@ export function resolveAttackImpact({attacker,target,skill,modifiers,rolls,conte
  const nextTarget={...target,entropy:hit.entropy};
  if(!hit.hit)return {performed:true,hit,attacker:attacker,target:nextTarget};
  const base=prepareBaseDamage(skill.baseDamage,modifiers,context,skill.effectiveness??1);
- let packets=convertDamage(base,[...(skill.conversion??[]),...(rules.avatarFire?['physical','cold','lightning'].map(from=>({from,to:'fire',fraction:.5,kind:'convert',priority:'other'})):[])]);
+ let packets=convertDamage(base,[...(skill.conversion??modifiers.damageConversions(context)),...(rules.avatarFire?['physical','cold','lightning'].map(from=>({from,to:'fire',fraction:.5,kind:'convert',priority:'other'})):[])]);
  if(rules.avatarFire)packets=packets.filter(p=>p.type==='fire');
  const attackMore=rules.precise&&skill.source==='attack'&&accuracy>attacker.maximumLife?1.4:1;
  const spellMore=rules.painAttunement&&skill.source==='spell'&&attacker.life<=attacker.maximumLife*(rules.lowLifeThreshold??.5)?1.3:1;

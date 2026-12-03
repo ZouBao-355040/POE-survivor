@@ -84,3 +84,32 @@ test('a sleeping offscreen unique wakes with remaining poison, dies and drops ex
  assert.ok(drops.every(d=>d.x===37&&d.y===0));
  tick();assert.equal(state.kills,1);assert.equal(state.gold,gold);assert.deepEqual(state.fieldDrops,drops);
 });
+
+test('movement combines an active Quicksilver and Swiftness, then expires each source',()=>{
+ const modifiers=new ModifierStore(),hooks=rangerHooks({modifiers});
+ const runner={...player,speed:4,flaskLoadout:{flask3:'FlaskUtility6'}};
+ let world={player:runner,enemies:[],projectiles:[],time:0,flasks:{flask3:{charges:0,remaining:.04}}};
+ hooks.momentum.use(0);hooks.momentum.use(0);hooks.momentum.use(0);
+ const tick=()=>{world=stepWorld(world,.02,{...hooks,direction:{x:1,y:0}});};
+ tick();assert.ok(Math.abs(world.player.x-.148)<1e-9);
+ tick();tick();assert.ok(Math.abs(world.player.x-(.148*2+.116))<1e-9);
+ assert.deepEqual(modifiers.matching('movementSpeed').map(m=>m.source),['buff:momentum']);
+ world={...world,time:2};tick();assert.equal(modifiers.calculate(1,'movementSpeed'),1);
+});
+
+test('accuracy to speed and evasion to crit read the equipped character at real cast time',()=>{
+ const inventory=new GemInventory(),mods=new ModifierStore();
+ const town=newTownServices({starter:true,canonical:true,individualSockets:true});
+ const state=refreshPlayerEquipment({zone:'town',player:{...player},progression:{level:30}},town,inventory,mods);
+ const hooks=rangerHooks({modifiers:mods,supports:[],random:()=>.25});
+ const before=hooks.onFire(state.player,enemy,0);
+ mods.replace('equipment:derived',[
+  {stat:'attackSpeed',kind:'increased',fromStat:'accuracy',per:100,value:.1},
+  {stat:'criticalChance',kind:'flat',fromStat:'evasion',per:10,value:.01}]);
+ const after=hooks.onFire(state.player,enemy,1);
+ const inc=.1*Math.floor(state.player.accuracy/100);
+ assert.ok(Math.abs(after.cooldown-before.cooldown/(1+inc))<1e-9);
+ assert.ok(Math.abs(after.projectile.skill.criticalChance-before.projectile.skill.criticalChance-
+  .01*Math.floor(state.player.evasion/10))<1e-9);
+ mods.remove('equipment:derived');assert.equal(hooks.onFire(state.player,enemy,2).cooldown,before.cooldown);
+});

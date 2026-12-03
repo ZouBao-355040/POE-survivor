@@ -1,10 +1,22 @@
+import {ModifierStore} from './modifiers.mjs';
 import {recover} from './resources.mjs?v=0.5.18';
 
 export function resourceKeystones(stats,keys=[]){
  const k=new Set(keys),s={...stats},rules={};
- if(k.has('bloodMagic')){s.maximumLife=Math.floor(s.maximumLife*1.1);s.maximumMana=0;rules.bloodMagic=true;}
- if(k.has('chaosInoculation')){s.preCILife=s.maximumLife;s.maximumLife=1;rules.immuneChaos=true;}
- if(k.has('theAgnostic')){s.maximumEnergyShield=0;rules.agnostic=true;}
+ const m=new ModifierStore();
+ if(k.has('bloodMagic')){
+  m.replace('keystone:bloodMagic',[{stat:'maximumLife',kind:'more',value:.1},{stat:'maximumMana',kind:'prohibit',value:1}]);
+  rules.bloodMagic=true;
+ }
+ if(k.has('chaosInoculation')){
+  s.preCILife=Math.floor(m.calculate(s.maximumLife,'maximumLife'));
+  m.replace('keystone:chaosInoculation',[{stat:'maximumLife',kind:'override',value:1,priority:100}]);
+  rules.immuneChaos=true;
+ }
+ if(k.has('theAgnostic')){
+  m.replace('keystone:agnostic',[{stat:'maximumEnergyShield',kind:'prohibit',value:1}]);rules.agnostic=true;
+ }
+ for(const key of ['maximumLife','maximumMana','maximumEnergyShield'])if(key in s)s[key]=Math.floor(m.calculate(s[key],key));
  if(k.has('zealotsOath'))rules.lifeRegenToES=true;
  if(k.has('ghostDance'))rules.ghostDance=true;
  if(k.has('divineShield'))rules.divineShield=true;

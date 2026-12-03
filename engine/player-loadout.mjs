@@ -53,7 +53,8 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
  plus('physicalDamage',strengthDamage,['attack','melee']);
  if(keys.has('ironGrip'))plus('physicalDamage',strengthDamage,['attack','projectile']);
  if(keys.has('ironWill'))plus('damage',strengthDamage,['spell']);
- plus('damage',Math.floor(dexterity/16)*16*sum('damagePerDex'),['projectile']);
+ if(sum('damagePerDex'))passiveMods.push({stat:'damage',kind:'increased',tags:['projectile'],
+  fromStat:'dexterity',per:16,value:16*sum('damagePerDex')});
  for(const m of passiveMods.filter(m=>m.stat==='projectileSpeed')){
   if(sum('speedToDamage'))plus('damage',m.value,['projectile',...m.tags],m.kind);
   if(sum('bowSpeedToDamage')&&m.kind==='increased')plus('damage',m.value,['bow',...m.tags]);
@@ -70,6 +71,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
  modifiers.replace('talents',passiveMods);
  const resource=resourceKeystones({maximumLife:stats.maximumLife,maximumMana:stats.maximumMana,maximumEnergyShield:stats.energyShield},keys);
  const {maximumLife,maximumMana,maximumEnergyShield}=resource.stats;
+ modifiers.bindValues({...stats,...resource.stats,evasion:keys.has('ironReflexes')?0:stats.evasion});
  const increasedAccuracy=up('accuracy')+gear.accuracyPercent;
  const armour=stats.armour+(keys.has('ironReflexes')?evasion:0);
  const resistances={},maximumResistances={};

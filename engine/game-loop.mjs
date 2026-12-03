@@ -1,3 +1,4 @@
+import {ModifierStore} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
 import {recordFieldExploration} from './coast-layout.mjs';
 import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
@@ -19,7 +20,7 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,modifiers=new ModifierStore(),onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead)return {...state,events:[]};
  combatEvents?.advance(dt);
@@ -27,12 +28,18 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  let flasks=state.flasks;
  let player={...state.player},enemies=state.enemies.map(e=>({...e})),projectiles=[],events=[];
  let time=state.time??0,nextSpawn=state.nextSpawn??0,nextId=state.nextId??0;
+ const flaskSpeed=beltMovementSpeed(player,flasks);
+ const momentumSpeed=momentum?.movementSpeed(time)??0;
+ if(flaskSpeed)modifiers.replace('flask:movement',[{stat:'movementSpeed',kind:'increased',value:flaskSpeed}]);
+ else modifiers.remove('flask:movement');
+ if(momentumSpeed)modifiers.replace('buff:momentum',[{stat:'movementSpeed',kind:'increased',value:momentumSpeed}]);
+ else modifiers.remove('buff:momentum');
  const length=Math.hypot(direction.x,direction.y);
  if(length){
   momentum?.move();
   const totems=player.movePerTotem?(state.fields??[]).filter(f=>f.deploy==='totem'&&f.totemGroup&&f.until>time+1e-9).length:0;
   const stepSpeed=player.speed+(player.moveBase??player.speed)*(player.movePerTotem??0)*totems;
-  const speed=stepSpeed*(1+(momentum?.movementSpeed(time)??0)+beltMovementSpeed(player,flasks));
+  const speed=modifiers.calculate(stepSpeed,'movementSpeed');
   onMove?.(stepSpeed*dt);player.x+=direction.x/length*speed*dt;player.y+=direction.y/length*speed*dt;
   if(constrain)Object.assign(player,constrain(state.player,player));
  }
