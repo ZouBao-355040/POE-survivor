@@ -1,5 +1,6 @@
+import {defaultRandom} from './random.mjs';
 import {compatible} from './skill.mjs';
-export function rewardOptions({kind,catalog,board,ownedIds=[],random=Math.random}){
+export function rewardOptions({kind,catalog,board,ownedIds=[],random=defaultRandom}){
  if(!['active','support'].includes(kind))throw new Error('Invalid reward kind');
  const actives=Object.values(board.groups).flat().filter(g=>g?.kind==='active');
  const pool=[...new Map(catalog.filter(g=>g.kind===kind&&!ownedIds.includes(g.id)&&(kind==='active'||actives.some(a=>compatible(a,g)))).map(g=>[g.id,g])).values()];

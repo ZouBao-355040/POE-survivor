@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {compatible} from './skill.mjs';
 import {actOne} from './act-one.mjs';
 
@@ -51,7 +52,7 @@ export function shopStock(catalog,ownedIds,kind,active=null){
  const owned=new Set(ownedIds);
  return catalog.filter(g=>g.kind===kind&&!special(g)&&!owned.has(g.id)&&(!active||kind!=='support'||compatible(active,g)));
 }
-export function selectDroppedGem(kill,catalog,ownedIds,context,random=Math.random){
+export function selectDroppedGem(kill,catalog,ownedIds,context,random=defaultRandom){
  if(random()>=(kill.boss?.15:.008))return null;
  const owned=new Set(ownedIds);
  const eligible=catalog.filter(g=>!owned.has(g.id)&&gemAvailability(g,context).available);

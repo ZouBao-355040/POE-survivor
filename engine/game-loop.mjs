@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {recordFieldExploration} from './coast-layout.mjs';
 import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
 import {chargeEffects} from './charges.mjs';
@@ -18,7 +19,7 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead)return {...state,events:[]};
  let flasks=state.flasks;

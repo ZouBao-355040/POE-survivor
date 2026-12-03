@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {skillDotRate} from './dot.mjs?v=0.5.34';
 import {poisonApplication} from './poison.mjs?v=0.5.29';
 import {recordFlaskHit} from './flasks.mjs?v=0.5.35';
@@ -33,7 +34,7 @@ export const trainingWeaponFor=g=>Object.keys(trainingWeapons).find(w=>g?.weapon
 const colorFor={physical:'#efdfc5',fire:'#ff995a',ice:'#8bdefe',lightning:'#dad3ff',chaos:'#afda74'};
 const colorForSkill=g=>g.tags.includes('fire')?colorFor.fire:g.tags.includes('cold')?colorFor.ice:g.tags.includes('lightning')?colorFor.lightning:g.tags.includes('chaos')?colorFor.chaos:colorFor.physical;
 
-export function rangerHooks({modifiers,random=Math.random,weapon=weaponStats(crudeBow),active=burningArrow,supports=[momentumSupport],momentum=new Momentum(),inventory}){
+export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(crudeBow),active=burningArrow,supports=[momentumSupport],momentum=new Momentum(),inventory}){
  const charges=new Charges();
  const runtimes=new Map();
  let souls=60,soulBlockedUntil=0,walked=0,phantasmAt=-Infinity;

@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {mitigateDot} from './dot.mjs?v=0.5.21';
 
 // Applications expire independently. Do not discard a weaker one merely
@@ -18,7 +19,7 @@ export function integrateBleed(instances,start,end,movingUntil=start,defender={}
  return damage;
 }
 
-export function bleedApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=Math.random}){
+export function bleedApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=defaultRandom}){
  const base=result.ailmentBase?.physical??0;
  if(!(base>0)||!result.hit?.hit||result.mitigation?.blocked||!result.canInflictHitAilments||(skill.source??'attack')!=='attack'||player.rules?.avatarFire)return null;
  const skillContext={...skill.context,tags:[...new Set([...(skill.context?.tags??[]),'attack'])]};

@@ -1,3 +1,4 @@
+import {gameRandom} from './engine/random.mjs';
 import {strandRoute,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
 import {itemVisual,itemSlotVisual} from './item-art.mjs';
 import {combatVisuals} from './engine/combat-visuals.mjs';
@@ -5,16 +6,14 @@ import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,offhandMatches,activeEquipment} from './engine/equipment-bases.mjs';
 import {firstTown,normalizeLastTown,lastTownName,rememberTown} from './engine/town-portal.mjs';
-import {dropMonsterReward} from './engine/monster-rewards.mjs';
 import {bagEntries,bagLayout,bagFits,gearChangeFits,bagCanAdd,removeBagEntry,pickupName,resalePrice,placeFieldLoot,placeFieldEntries,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
 import {townNpcs,initVendorStock,vendorOffers,buyVendorOffer} from './engine/town-vendors.mjs';
 import {spikePhase,nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
-import {actOneQuests,questState,trackQuestEvents,turnInQuest} from './engine/act-one-quests.mjs';
+import {actOneQuests,questState,turnInQuest} from './engine/act-one-quests.mjs';
 import {campaignMap} from './engine/world-map.mjs';
 import {atWaypoint,touchWaypoint,waypointRouteIndex,furthestRouteIndex} from './engine/waypoints.mjs';
 import {gemEditSession} from './engine/gem-edit-session.mjs';
 import {attackSlots,linkedShortcut,shortcutStore,shortcutLabels,controlPlacement,keyboardAttackSlot,mouseAttackSlot} from './engine/combat-controls.mjs';
-import {nearestEnemy} from './engine/world.mjs';
 import {aspectFit,drawGreybox,drawCoastMap} from './greybox-view.mjs';
 import {loadMapSettings,normalizeMapSettings,saveMapSettings,mapControls} from './map-settings.mjs';
 import {checkpointStore} from './engine/checkpoint.mjs?v=0.5.35';
@@ -22,20 +21,20 @@ import {buildVersion,versionCheck} from './engine/version-check.mjs?v=0.5.35';
 import {recoveryLimit} from './engine/resources.mjs?v=0.5.18';
 import {campaignCharacter,newCampaignProgression} from './engine/character.mjs?v=0.5.10';
 import {starterFlasks,flaskBases,flaskBaseFor} from './engine/flasks.mjs?v=0.5.35';
-import {stepWorld} from './engine/game-loop.mjs?v=0.5.35';
+import {advancePlayableField,refreshPlayerEquipment,campaignXpCost,starterSkillSocketed} from './engine/playable-field.mjs';
 import {rangerHooks} from './engine/ranger.mjs?v=0.5.35';
 import {ModifierStore} from './engine/modifiers.mjs';
 import {GemInventory} from './engine/gem-inventory.mjs?v=0.5.35';
-import {gemPrice,purchaseGem,shopStock,shopCampaign,gemAvailability,selectDroppedGem} from './engine/gem-shop.mjs?v=0.5.35';
+import {gemPrice,purchaseGem,shopStock,shopCampaign,gemAvailability} from './engine/gem-shop.mjs?v=0.5.35';
 import {catalog,gemById,researchIndex} from './engine/projectile-catalog.mjs?v=0.5.35';
 import {gemLevelCap,gemXpRequired} from './engine/gem-growth.mjs';
 import {compatible,effectiveSupports} from './engine/skill.mjs?v=0.5.14';
 import {grantExperience} from './engine/progression.mjs';
 import {actOne,advanceRoute,trialStage,areaById} from './engine/act-one.mjs';
-import {places,gate,hillockId,canEnterTown,openingBeach,awakeHungryCorpse,retryBeach,stepBeach,beginExploration,stepTrial} from './engine/campaign.mjs?v=0.5.35';
-import {gearSlots,wearSlots,wornSlot,newTownServices,seedFlasks,addGear,emptyBattleLoot,queueTrialLoot,claimBattleLoot,equipGear,transferGear,transferGem,socketStoredGem,equippedSocketLayout,itemAffix,gearDefenceLabel} from './engine/town-services.mjs?v=0.5.35';
+import {places,gate,hillockId,canEnterTown,openingBeach,awakeHungryCorpse,retryBeach,beginExploration} from './engine/campaign.mjs?v=0.5.35';
+import {gearSlots,wearSlots,wornSlot,newTownServices,seedFlasks,addGear,emptyBattleLoot,claimBattleLoot,equipGear,transferGear,transferGem,socketStoredGem,equippedSocketLayout,itemAffix,gearDefenceLabel} from './engine/town-services.mjs?v=0.5.35';
 import {currencies,currencyBalance,creditCurrency} from './engine/currency.mjs?v=0.5.10';
-import {applyLoadout,equipmentCore} from './engine/player-loadout.mjs?v=0.5.35';
+import {equipmentCore} from './engine/player-loadout.mjs?v=0.5.35';
 import {allocate as allocateTalent,points as talentPoints,refundPassive} from './engine/passive-tree.mjs?v=0.5.35';
 import {renderTalentTree} from './talent-ui.mjs?v=0.5.35';
 import {craftCategories,craftAvailability,craftGear,affixCatalog,affixText} from './engine/gear-crafting.mjs?v=0.5.35';
@@ -66,7 +65,7 @@ function card(g,fn,selected=false,training=false){
  if(!training&&g.experience!==undefined){const xp=document.createElement('small');xp.textContent=(g.level??1)>=gemLevelCap?'已達最高等級':'經驗 '+g.experience+'/'+gemXpRequired(g.level??1);b.append(xp);}
  return b;
 }
-let inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
+let rng,inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
 let suspendedCampaign=null,returnFromBranch=null,townPortal=null;
 let shopTab='active',shopSearch='',shopCompatible=true,shopShowLocked=false;
 let dir={x:0,y:0},facing={x:1,y:0},manualQueued=null,origin=null,last=performance.now(),acc=0,toastUntil=0;
@@ -93,8 +92,8 @@ const updates=versionCheck({now:()=>performance.now(),read:async()=>{
 },show:version=>{availableVersion=version;renderVersion();}});
 function saveTown(){
  if(state?.zone!=='town')return false;
- townItems=initVendorStock(townItems,state.progression.level);
- const ok=saves.save({state,town:townItems,inventory});
+ townItems=initVendorStock(townItems,state.progression.level,rng.vendor);
+ const ok=saves.save({state,town:townItems,inventory,rng});
  saveMessage=ok?'已儲存 · 獅眼守望':'無法寫入存檔。其他分頁可能已儲存，或瀏覽器未允許儲存。';
  renderVersion();
  return ok;
@@ -121,9 +120,9 @@ function setupStartup(){
 function resumeCheckpoint(){
  if(startupSave.status!=='ready')return false;
  const saved=startupSave;
- reset(false);
+ reset(false,saved.rng);
  inventory=saved.inventory;townItems=seedFlasks({...saved.town,individualSockets:true});
- hooks=rangerHooks({modifiers,inventory});
+ hooks=rangerHooks({modifiers,inventory,random:rng.combat});
  state={...state,zone:'town',gateOpen:true,routeIndex:saved.routeIndex,furthestRoute:saved.routeIndex,waypoints:saved.waypoints,quests:saved.quests,ascendancyTrials:normalizeAscendancyTrials([...saved.ascendancyTrials,...localTrialProgress()]),chapterComplete:saved.routeIndex>=actOne.length,
   gold:saved.gold,lastTown:saved.lastTown,kills:saved.kills,progression:saved.progression,bossGearRewards:saved.bossGearRewards,enemies:[]};
  updateEquipment({refill:true});
@@ -169,15 +168,21 @@ function showLevelGain(previous){
  if(state.zone==='town')setTimeout(()=>{if($('#toast').textContent===message)$('#toast').textContent='';},3000);
 }
 function notify(message){$('#toast').textContent=message;toastUntil=(state.time??0)+3;}
-const xpCost=l=>24+l*13;
 const ownedOrStored=()=>[...inventory.ownedIds(),...townItems.storedGems.keys()];
-function reset(askGuide=true){
+function newRunRandom(){
+ const input=new URLSearchParams(globalThis.location?.search).get('seed');
+ const seed=input!==null&&/^\d{1,10}$/.test(input)&&Number(input)<=0xffffffff
+  ?Number(input):crypto.getRandomValues(new Uint32Array(1))[0];
+ return gameRandom(seed);
+}
+function reset(askGuide=true,random=newRunRandom()){
+ rng=random;
  returnFromBranch=null;townPortal=null;
  inventory=new GemInventory();
  townItems=newTownServices({starter:true,individualSockets:true,canonical:true});delete townItems.equipped.weapon;craftSelection={item:null,category:'basic',entry:null,family:null};inventory.setLayout(equippedSocketLayout(townItems));modifiers.remove('town-gear');modifiers.remove('talents');guide=false;
  gemEditor.setEnabled(false);packDetail=null;tab='owned';if(panel.open)panel.close();
  if(townDialog.open)townDialog.close();if(guideChoice.open)guideChoice.close();if(gameMenu.open)gameMenu.close();
- clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory});
+ clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
  state={zone:'beach',strand:{guided:false,weapon:false,exile:false,firstGem:false,support:false},gateOpen:false,routeIndex:0,furthestRoute:0,waypoints:[],quests:{flags:[],claimed:[]},ascendancyTrials:localTrialProgress(),chapterComplete:false,player:{x:0,y:0,speed:4,attackRange:12,life:70,maximumLife:70,mana:58,maximumMana:58,energyShield:0,accuracy:90,evasion:15,defence:{}},
   enemies:openingBeach({guided:true}),lootChests:[],fieldDrops:[],rewardedKills:[],projectiles:[],flasks:starterFlasks(),gold:0,goldDrops:[],pendingLoot:emptyBattleLoot(),time:0,progression:newCampaignProgression(),kills:0};
  updateEquipment({refill:true});
@@ -200,7 +205,7 @@ function enterTown(options){
  const fromPortal=options?.portal===true&&state.zone==='trial'&&!state.dead;
  if(state.zone==='beach'){
   if(!canEnterTown(state))return;
-  state.progression=grantExperience(state.progression,state.beachXP??0,xpCost);
+  state.progression=grantExperience(state.progression,state.beachXP??0,campaignXpCost);
   state={...state,zone:'town',enemies:[],projectiles:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],time:0,
     cooldown:0,skillCooldowns:{},nextSpawn:0,flasks:starterFlasks(state.player),player:{...state.player,activeLeech:undefined,recoupEffects:undefined,divineShieldHits:undefined,lifeCharging:false,lifeRechargeStarted:undefined,lifeRechargeInterruptedAt:undefined,lastAttackHit:undefined,flaskHitReadyAt:undefined,pendingLifeFlaskCharges:undefined,ghostClock:0,ghostShrouds:0,life:state.player.maximumLife,mana:state.player.maximumMana,energyShield:state.player.maximumEnergyShield??0,shieldInterruptedAt:0,shieldCharging:false,x:0,y:0}};
  }else if(state.zone==='trial'&&(state.dead||state.encounter?.phase==='cleared'||fromWaypoint||fromPortal)){
@@ -211,7 +216,7 @@ function enterTown(options){
  returnFromBranch=null;
  state=rememberTown({...state,lootChests:[],fieldDrops:[]},options?.townId??firstTown);
  const incomingGems=state.pendingLoot.gems;
- const claimed=claimBattleLoot(townItems,state.gold,state.pendingLoot);
+ const claimed=claimBattleLoot(townItems,state.gold,state.pendingLoot,rng.loot);
  townItems=claimed.town;
  for(const g of incomingGems)if(!inventory.owned.has(g.id)&&townItems.storedGems.has(g.id))transferGem(townItems,inventory,g.id,false);state.gold=claimed.gold;state.pendingLoot=claimed.pending;
  if(claimed.hillock){
@@ -226,8 +231,8 @@ function startStage(route,{atArrivalWaypoint=false}={}){
  if(!next)return;
  if(state.zone==='town')saveTown();
  if(townDialog.open)townDialog.close();
- returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory});
- state=beginExploration(route,next);state.player={...state.player,...(atArrivalWaypoint?state.encounter.waypoint:null),shieldInterruptedAt:0,shieldCharging:false};acc=0;clearInput();$('#toast').textContent='';
+ returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ state=beginExploration(route,next,{random:rng.area});state.player={...state.player,...(atArrivalWaypoint?state.encounter.waypoint:null),shieldInterruptedAt:0,shieldCharging:false};acc=0;clearInput();$('#toast').textContent='';
 }
 function portalToTown(){
  if(!panel.open||state.zone!=='trial'||state.dead)return;
@@ -239,7 +244,7 @@ function resumeTownPortal(){
  if(!townPortal||state.zone!=='town')return;
  saveTown();
  const {area,parent}=townPortal,hub=state;
- townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory});
+ townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
  state={...area,paused:false,waypoints:hub.waypoints,quests:hub.quests,ascendancyTrials:hub.ascendancyTrials,
   lastTown:hub.lastTown,furthestRoute:Math.max(hub.furthestRoute??0,area.furthestRoute??0),chapterComplete:hub.chapterComplete,progression:hub.progression,
   gold:hub.gold,kills:hub.kills,pendingLoot:hub.pendingLoot,bossGearRewards:hub.bossGearRewards,
@@ -257,15 +262,15 @@ function visitBranch(){
  const branch=state.encounter?.branch,rules=areaById(branch?.id);
  if(!rules||!enabled()||mapCleared()||!nearArea(branch)||returnFromBranch)return;
  returnFromBranch=state;
- hooks=rangerHooks({modifiers,inventory});
- state=beginExploration(state,rules);
+ hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ state=beginExploration(state,rules,{random:rng.area});
  acc=0;clearInput();notify('進入'+rules.name);
 }
 function leaveBranch(){
  if(!returnFromBranch||state.dead||
    (state.encounter?.phase!=='cleared'&&!nearArea({x:0,y:0})))return;
  const child=state,previous=returnFromBranch,branch=previous.encounter.branch;
- returnFromBranch=null;hooks=rangerHooks({modifiers,inventory});
+ returnFromBranch=null;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
  state={...previous,waypoints:child.waypoints,progression:child.progression,quests:child.quests,ascendancyTrials:child.ascendancyTrials,bossGearRewards:child.bossGearRewards,
   pendingLoot:child.pendingLoot,gold:child.gold,kills:child.kills,flasks:child.flasks,
   fields:[],projectiles:[],enemyArrows:[],enemyCasts:[],events:[],skillCooldowns:{},
@@ -364,21 +369,14 @@ function renderQuests(npc=null){
  }
 }
 $('#quests-open').onclick=()=>openService(()=>renderQuests());
-function updateEquipment({refill=state.zone==='town'}={}){
- const mediumLifeFlask=!townItems.flaskBelt&&state.quests?.claimed?.includes('mercy-mission')===true;
- const oldBelt=JSON.stringify(state.player.flaskLoadout);
- const upgrade=!state.player.mediumLifeFlask&&mediumLifeFlask;
-  state.player=applyLoadout({...state.player,mediumLifeFlask,gearActive:!state.practice},townItems,state.progression,modifiers,{refill});
- inventory.setLayout(equippedSocketLayout({...townItems,equipped:state.player.activeEquipment}));
- if(state.player.flaskLoadout&&JSON.stringify(state.player.flaskLoadout)!==oldBelt)state.flasks=starterFlasks(state.player);
- else if(upgrade)state.flasks={...state.flasks,life:starterFlasks(state.player).life};
-
+function updateEquipment(options){
+ state=refreshPlayerEquipment(state,townItems,inventory,modifiers,options);
 }
 $('#town-entry').onclick=enterTown;
 $('#beach-retry').onclick=()=>{
  const next=retryBeach(state);
  if(next===state)return;
- state=next;hooks=rangerHooks({modifiers,inventory});acc=0;clearInput();
+ state=next;hooks=rangerHooks({modifiers,inventory,random:rng.combat});acc=0;clearInput();
  notify('戰利品已保留。抵達獅眼守望後會自動入帳。');
 };
 $('#return-town').onclick=enterTown;
@@ -583,11 +581,11 @@ function practice(id){
  closeGems();
  if(!state.practice){
   if(state.zone==='town')saveTown();
-  suspendedCampaign={state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
+  suspendedCampaign={rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
    toast:$('#toast').textContent,toastUntil};
  }
  modifiers=new ModifierStore();enemyModifiers=new ModifierStore();reset(false);
- inventory=new GemInventory();inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);hooks=rangerHooks({modifiers,inventory});
+ inventory=new GemInventory();inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);hooks=rangerHooks({modifiers,inventory,random:rng.combat});
  state.practice=true;state.zone='practice';
  for(const candidate of catalog.filter(s=>s.kind==='support'&&compatible(active,s)))inventory.acquire(candidate);
  state.enemies=[{id:'dummy-1',x:6,y:0,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0},
@@ -599,7 +597,7 @@ function leavePractice(){
  if(!state.practice||!suspendedCampaign)return;
  const saved=suspendedCampaign;
  suspendedCampaign=null;
- ({state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
+ ({rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
  $('#toast').textContent=saved.toast;
  closeMenu();renderVersion();
 }
@@ -771,7 +769,7 @@ function renderNpc(npc){
 }
 function renderVendor(npc){
  const person=townNpcs[npc],before=townItems;
- townItems=initVendorStock(townItems,state.progression.level);
+ townItems=initVendorStock(townItems,state.progression.level,rng.vendor);
  if(before!==townItems)saveTown();
  townPage(person.name+' · '+person.shop);
  townDialog.append(button('返回'+person.name,()=>renderNpc(npc)),
@@ -903,7 +901,7 @@ function renderCraft({message='',focus}={}){
  note.setAttribute('role','status');
  const apply=button(selected?'打造 · '+selected.name+' ×1':'打造',()=>{
   if(state.zone!=='town')return;
-  const result=craftGear(townItems,item.id,selected.id);
+  const result=craftGear(townItems,item.id,selected.id,rng.craft);
   townItems=result.town;updateEquipment();
   renderCraft({message:'已使用 1 顆 '+selected.name+'。',focus:'craft-apply'});
  });
@@ -1048,32 +1046,13 @@ function simulate(){
   y:Number(keys.has('arrowdown'))-Number(keys.has('arrowup'))};
  const magnitude=Math.hypot(direction.x,direction.y);
  if(magnitude)facing={x:direction.x/magnitude,y:direction.y/magnitude};
- if(mapCleared()){
-  const v=.02*state.player.speed/Math.max(1,magnitude),e=state.encounter;
-  state.player={...state.player,x:Math.max(-3,Math.min(e.endX+4,state.player.x+direction.x*v)),
-   y:Math.max(-e.margin,Math.min(e.margin,state.player.y+direction.y*v))};return;
- }
- const slot=manualQueued;manualQueued=null;
- const linked=slot?linkedShortcut(inventory,slot,shortcuts):null;
- const pressed=!!slot&&(slot==='main'||!!linked);
- const visibleTarget=pressed&&!linked?.active.warcry?nearestEnemy(state.player,state.enemies,state.player.attackRange??10):null;
- if(pressed&&!visibleTarget&&!linked?.active.warcry&&(state.noTargetHintUntil??0)<=state.time){
-  state.noTargetHintUntil=state.time+1.1;notify('射程內沒有敵人');
- }
- if(pressed&&linked?.active?.warcry&&state.player.strength<linked.active.strengthRequirement)
-  notify('力量未達 '+linked.active.strengthRequirement+'，無法使用'+linked.active.name);
- if(pressed&&linked?.active?.tags.includes('attack')&&linked.active.weaponTypes?.length&&state.player.gearActive&&
-  !linked.active.weaponTypes.includes(state.player.weaponFamily)&&!(state.player.shieldEquipped&&linked.active.weaponTypes.includes('Shield')))
-   notify('武器類型不符合 '+linked.active.name+' 的需求');
- const step=state.zone==='beach'?stepBeach:state.zone==='trial'?stepTrial:stepWorld;
  const previousLevel=state.progression.level;
- state=step(state,.02,{...hooks,direction,buttonAttack:{pressed,linked},manaRegen:((state.practice?22:2.85)+(state.player.manaRegenFlat??0))*(state.player.manaRegenMultiplier??1),enemyModifiers,experienceRequired:state.practice?null:xpCost,deferLoot:true,starterSkillReady:gemSocketedForOpening()});
+ const result=advancePlayableField(state,{direction,slot:manualQueued},{hooks,rng,inventory,townItems,shortcuts,modifiers,enemyModifiers});
+ manualQueued=null;state=result.state;
  state.combatVisual=combatVisuals(state.combatVisual,state.events,state.time);
  state.animMoving=magnitude>0;
  if(state.combatVisual.strike?.at===state.time&&Math.hypot(state.combatVisual.strike.dx,state.combatVisual.strike.dy)>0)
   facing={x:state.combatVisual.strike.dx,y:state.combatVisual.strike.dy};
- if(state.progression.level>previousLevel)updateEquipment({refill:false});
- state.quests=trackQuestEvents(state.quests,state.encounter?.stageId??state.zone,state.events??[]);
  for(const ev of state.events??[]){
   if(ev.type==='quest-item')notify('取得 '+ev.label);
   if(ev.type==='spike-hit'&&!state.dead)notify('被尖刺刺中 · 短暫定身');
@@ -1083,34 +1062,12 @@ function simulate(){
   if(ev.type==='boss-phase')notify(state.zone==='beach'?ev.name:ev.name+'進入第二階段！');
   if(ev.type==='glyphs-needed')notify('獸巢還有雕紋。走近未拾取的雕紋即可收集。');
   if(ev.type==='glyph')notify('已找到 '+ev.count+'/3 個雕紋。');
-  if(ev.type==='kill'){
-   state.kills++;
-   const ups=inventory.grantExperience(ev.experience,state.progression.level,{skillIds:attackSlots.map(slot=>linkedShortcut(inventory,slot,shortcuts)?.active.id).filter(Boolean)});
-   if(ups.length)notify(ups.map(g=>g.name+' 升到 '+g.level+' 級').join('、'));
-   if(state.zone==='beach'||state.zone==='trial'){
-    if(!ev.boss&&ev.rarity!=='unique')state.gold+=ev.gold;
-    if(state.zone==='beach'&&state.strand&&ev.target==='shore-1'&&!state.strand.gemDropped){
-     state={...placeFieldLoot(state,ev,{gems:[gemById.get('burning-arrow')]}),strand:{...state.strand,gemDropped:true}};
-     notify('飢餓的屍體掉了燃燒箭矢，走近可以撿起。');
-    }
-    if(ev.boss||ev.rarity==='unique'){
-     const next=dropMonsterReward(state,ev,{catalog,ownedIds:fieldOwnedIds()});
-     if(next!==state)notify((ev.name??'傳奇怪物')+'已擊敗 · 金幣已收取，其餘戰利品可在地面撿取');
-     state=next;
-    }else if(state.zone==='trial'){
-     const gem=selectDroppedGem(ev,catalog,fieldOwnedIds(),{progression:state.progression,campaign:shopCampaign(state)});
-     const dropped=queueTrialLoot({...state,pendingLoot:emptyBattleLoot()},ev,{gem,canonical:true}).pendingLoot;
-     state=placeFieldLoot(state,ev,dropped);
-    }
-   }
-  }
  }
+ for(const message of result.messages)notify(message);
  showLevelGain(previousLevel);
  if(!enabled())clearInput();
 }
-const fieldOwnedIds=()=>[...ownedOrStored(),...(state.fieldDrops??[]).filter(x=>x.kind==='gem').map(x=>x.data.id)];
 let groundSignature=null;
-const gemSocketedForOpening=()=>inventory.board.groups.weapon?.some(g=>g?.id==='burning-arrow')===true;
 function strandCan(action){return canInteract()&&state.zone==='beach'&&state.strand&&!state.strand[action]&&strandClose(state.player,action==='support'?'supportChest':action,action==='support'?2.3:2.6);}
 for(const [key,id] of [['weapon','strand-weapon'],['exile','strand-exile'],['support','strand-chest']])$('#'+id).onclick=()=>{
  if(!strandCan(key))return;
@@ -1244,7 +1201,7 @@ function render(){
   button.dataset.empty=String(slot!=='main'&&!current);
  }
  const attackName=inventory.current()?.active.name??'普通攻擊';
- $('#hint').textContent=state.zone==='beach'?attackName+(state.gateOpen?' · 往右走到城門':state.strand?.guided&&state.strand.firstGem&&!gemSocketedForOpening()?' · 先把燃燒箭矢鑲進武器':' · '+strandNextObjective(state.strand)):
+ $('#hint').textContent=state.zone==='beach'?attackName+(state.gateOpen?' · 往右走到城門':state.strand?.guided&&state.strand.firstGem&&!starterSkillSocketed(inventory)?' · 先把燃燒箭矢鑲進武器':' · '+strandNextObjective(state.strand)):
    state.zone==='town'?'安全區 · 可整理裝備':attackName+' · 拖曳移動，按攻擊出手';
  renderLootActions();
  town.hidden=state.zone!=='town';

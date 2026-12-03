@@ -1,3 +1,4 @@
+import {defaultRandom} from './random.mjs';
 import {currencies,currencyBalance,debitCurrency} from './currency.mjs?v=0.5.5';
 
 import {affixCatalog,affixText,affixTierLevel,tierRange} from './basic-affixes.mjs';
@@ -21,7 +22,7 @@ function addAffix(item,random){
  const tier=tiers.length>1&&sample(random)<.3?tiers[0].tier:tiers.at(-1).tier,[min,max]=tierRange(key,tier);
  return {...item,affixes:[...(item.affixes??[]),{side,key,tier,value:min+Math.floor(sample(random)*(max-min+1))}]};
 }
-export function rollGearAffixes(item,random=Math.random){
+export function rollGearAffixes(item,random=defaultRandom){
  let next={...item,affixes:[]};
  const count=item.rarity==='普通'?0:item.rarity==='魔法'?1+Math.floor(sample(random)*2):3+Math.floor(sample(random)*2);
  for(let i=0;i<count;i++)next=addAffix(next,random);
@@ -52,7 +53,7 @@ export function craftAvailability(item,orb,wallet){
   entry.adds&&!candidates(item,entry.to).length?'詞綴已滿':balance<=0?'倉庫存量不足':'';
  return {enabled:!reason,reason,balance,description:entry.description};
 }
-export function craftGear(town,itemId,orb,random=Math.random){
+export function craftGear(town,itemId,orb,random=defaultRandom){
  const item=town.gear.find(g=>g.id===itemId);
  const status=craftAvailability(item,orb,town.storedOrbs);
  if(!status.enabled)throw new Error(status.reason);

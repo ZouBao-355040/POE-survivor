@@ -1,4 +1,5 @@
-export function poisonApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=Math.random}){
+import {defaultRandom} from './random.mjs';
+export function poisonApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=defaultRandom}){
  if(!result.hit?.hit||result.mitigation?.blocked||!result.canInflictHitAilments||player.rules?.avatarFire)return null;
  const base=(result.ailmentBase?.physical??0)+(result.ailmentBase?.chaos??0);
  if(!(base>0))return null;

@@ -50,7 +50,8 @@ if(savedTown){
  storage.set(checkpointKey,encodeCheckpoint({town,inventory,state},'0.5.34'));
 }
 const fieldTest=process.argv.includes('--field');
-if(fieldTest) Math.random=()=>.36;
+globalThis.location=new URL('http://localhost/?seed=1437');
+if(fieldTest&&process.env.GAME_RELEASE) Math.random=()=>.36;
 await import(process.env.GAME_RELEASE?'../releases/'+process.env.GAME_RELEASE+'/play.mjs':'../play.mjs');
 const id=name=>ids.get(name);
 let clock=performance.now();
