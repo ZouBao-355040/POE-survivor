@@ -1,3 +1,4 @@
+import {openGame} from './browser-entry.mjs';
 // Browser coverage for the first-chapter build. Deterministic combat is also
 // tested via check-entry-dom.mjs --field and check-exploration-campaign.mjs.
 import assert from 'node:assert/strict';
@@ -10,7 +11,6 @@ const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
 const browser=await chromium.launch({headless:true,
  ...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),
  ...(process.env.BROWSER_PROXY?{proxy:{server:process.env.BROWSER_PROXY}}:{})});
-const entry=process.env.GAME_URL??'http://127.0.0.1:8123/';
 const town=newTownServices({starter:true,canonical:true,individualSockets:true}),inventory=new GemInventory();
 inventory.setLayout(equippedSocketLayout(town));
 const legacy=JSON.parse(encodeCheckpoint({town,inventory,state:{zone:'town',routeIndex:0,gold:100,
@@ -30,7 +30,7 @@ async function visit({width,height,mobile,saved=false}){
  if(saved)await page.addInitScript(({k,v})=>{if(!localStorage.getItem(k))localStorage.setItem(k,v);},{k:checkpointKey,v:raw});
  if(!saved)await page.clock.install();
  if(!mobile)await page.addInitScript(()=>{Math.random=()=>.99;});
- await page.goto(entry);
+ await openGame(page);
  await page.locator('.brand').filter({hasText:'v'+buildVersion}).waitFor();
  const el=id=>page.locator('#'+id);
  const click=async locator=>{if(mobile)await locator.tap();else await locator.click();};
@@ -73,6 +73,7 @@ async function visit({width,height,mobile,saved=false}){
  }else{
   await click(el('resume-checkpoint'));
   await el('status').filter({hasText:'獅眼守望'}).waitFor();
+  if(process.argv.includes('--source'))await el('life-num').filter({hasText:'105/105'}).waitFor();
   assert.equal(await el('talent-open').textContent(),'天賦 4');
   assert.equal(await page.locator('#reward').count(),0);
   await click(el('npc-nessa'));

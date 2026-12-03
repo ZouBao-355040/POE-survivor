@@ -45,5 +45,5 @@ export function buyVendorOffer(town,state,npc,offerId,stockLevel,inventory){
  if(!offer||offer.sold||state.gold<offer.price||
   (inventory?!bagCanAdd(town,inventory,{kind:'gear',data:offer.item,slot:offer.item.slot}):town.gear.length>=satchelLimit))return null;
  const {town:next,item}=addGear(town,offer.item);
- return {town:{...next,vendorStock:{...town.vendorStock,sold:[...town.vendorStock.sold,offer.id]}},item,gold:state.gold-offer.price};
+ return {state:{...state,gold:state.gold-offer.price},town:{...next,vendorStock:{...town.vendorStock,sold:[...town.vendorStock.sold,offer.id]}},item,gold:state.gold-offer.price};
 }

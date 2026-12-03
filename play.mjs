@@ -1,16 +1,18 @@
+import {sellCarried,discardCarried,depositCurrency,withdrawStoredGear,changeEquipment,buyGem,claimQuest} from './engine/inventory-commands.mjs';
+import {routeToWaypoint,routeBeyondExit,pauseCampaign,branchDestination,canReturnToParent,practiceSkill,setCampaignPassive,createCampaign,startOpening,restoreTown,settleTown,enterStage,restorePortal,restoreParentArea,canInteractOnStrand,interactOnStrand} from './engine/campaign-commands.mjs';
 import {CombatEvents} from './engine/events.mjs';
 import {gameRandom} from './engine/random.mjs';
-import {strandRoute,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
+import {strandNextObjective} from './engine/twilight-strand.mjs';
 import {itemVisual,itemSlotVisual} from './item-art.mjs';
-import {combatVisuals} from './engine/combat-visuals.mjs';
+import {combatVisuals} from './combat-visuals.mjs';
 import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
-import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
-import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,offhandMatches,activeEquipment} from './engine/equipment-bases.mjs';
-import {firstTown,normalizeLastTown,lastTownName,rememberTown} from './engine/town-portal.mjs';
-import {bagEntries,bagLayout,bagFits,gearChangeFits,bagCanAdd,removeBagEntry,pickupName,resalePrice,placeFieldLoot,placeFieldEntries,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
+import {flaskSlotIds,flaskById} from './engine/flask-equipment.mjs';
+import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,activeEquipment} from './engine/equipment-bases.mjs';
+import {normalizeLastTown,lastTownName} from './engine/town-portal.mjs';
+import {bagEntries,bagLayout,bagFits,bagCanAdd,pickupName,resalePrice,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
 import {townNpcs,initVendorStock,vendorOffers,buyVendorOffer} from './engine/town-vendors.mjs';
-import {spikePhase,nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
-import {actOneQuests,questState,turnInQuest} from './engine/act-one-quests.mjs';
+import {nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
+import {actOneQuests,questState} from './engine/act-one-quests.mjs';
 import {campaignMap} from './engine/world-map.mjs';
 import {atWaypoint,touchWaypoint,waypointRouteIndex,furthestRouteIndex} from './engine/waypoints.mjs';
 import {gemEditSession} from './engine/gem-edit-session.mjs';
@@ -20,23 +22,20 @@ import {loadMapSettings,normalizeMapSettings,saveMapSettings,mapControls} from '
 import {checkpointStore} from './engine/checkpoint.mjs?v=0.5.35';
 import {buildVersion,versionCheck} from './engine/version-check.mjs?v=0.5.35';
 import {recoveryLimit} from './engine/resources.mjs?v=0.5.18';
-import {campaignCharacter,newCampaignProgression} from './engine/character.mjs?v=0.5.10';
-import {starterFlasks,flaskBases,flaskBaseFor} from './engine/flasks.mjs?v=0.5.35';
-import {advancePlayableField,refreshPlayerEquipment,campaignXpCost,starterSkillSocketed} from './engine/playable-field.mjs';
+import {campaignCharacter} from './engine/character.mjs?v=0.5.10';
+import {flaskBases,flaskBaseFor} from './engine/flasks.mjs?v=0.5.35';
+import {advancePlayableField,refreshPlayerEquipment,starterSkillSocketed} from './engine/playable-field.mjs';
 import {rangerHooks} from './engine/ranger.mjs?v=0.5.35';
 import {ModifierStore} from './engine/modifiers.mjs';
-import {GemInventory} from './engine/gem-inventory.mjs?v=0.5.35';
-import {gemPrice,purchaseGem,shopStock,shopCampaign,gemAvailability} from './engine/gem-shop.mjs?v=0.5.35';
+import {gemPrice,shopStock,shopCampaign,gemAvailability} from './engine/gem-shop.mjs?v=0.5.35';
 import {catalog,gemById,researchIndex} from './engine/projectile-catalog.mjs?v=0.5.35';
 import {gemLevelCap,gemXpRequired} from './engine/gem-growth.mjs';
-import {compatible,effectiveSupports} from './engine/skill.mjs?v=0.5.14';
-import {grantExperience} from './engine/progression.mjs';
+import {effectiveSupports} from './engine/skill.mjs?v=0.5.14';
 import {actOne,advanceRoute,trialStage,areaById} from './engine/act-one.mjs';
-import {places,gate,hillockId,canEnterTown,openingBeach,awakeHungryCorpse,retryBeach,beginExploration} from './engine/campaign.mjs?v=0.5.35';
-import {gearSlots,wearSlots,wornSlot,newTownServices,seedFlasks,addGear,emptyBattleLoot,claimBattleLoot,equipGear,transferGear,transferGem,socketStoredGem,equippedSocketLayout,itemAffix,gearDefenceLabel} from './engine/town-services.mjs?v=0.5.35';
-import {currencies,currencyBalance,creditCurrency} from './engine/currency.mjs?v=0.5.10';
-import {equipmentCore} from './engine/player-loadout.mjs?v=0.5.35';
-import {allocate as allocateTalent,points as talentPoints,refundPassive} from './engine/passive-tree.mjs?v=0.5.35';
+import {places,canEnterTown,retryBeach,beginExploration} from './engine/campaign.mjs?v=0.5.35';
+import {gearSlots,wearSlots,wornSlot,seedFlasks,transferGear,transferGem,itemAffix,gearDefenceLabel} from './engine/town-services.mjs?v=0.5.35';
+import {currencies,currencyBalance} from './engine/currency.mjs?v=0.5.10';
+import {points as talentPoints} from './engine/passive-tree.mjs?v=0.5.35';
 import {renderTalentTree} from './talent-ui.mjs?v=0.5.35';
 import {craftCategories,craftAvailability,craftGear,affixCatalog,affixText} from './engine/gear-crafting.mjs?v=0.5.35';
 
@@ -66,7 +65,7 @@ function card(g,fn,selected=false,training=false){
  if(!training&&g.experience!==undefined){const xp=document.createElement('small');xp.textContent=(g.level??1)>=gemLevelCap?'已達最高等級':'經驗 '+g.experience+'/'+gemXpRequired(g.level??1);b.append(xp);}
  return b;
 }
-let combatEvents,rng,inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
+let visualState,combatEvents,rng,inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
 let suspendedCampaign=null,returnFromBranch=null,townPortal=null;
 let shopTab='active',shopSearch='',shopCompatible=true,shopShowLocked=false;
 let dir={x:0,y:0},facing={x:1,y:0},manualQueued=null,origin=null,last=performance.now(),acc=0,toastUntil=0;
@@ -124,8 +123,7 @@ function resumeCheckpoint(){
  reset(false,saved.rng);
  inventory=saved.inventory;townItems=seedFlasks({...saved.town,individualSockets:true});
  hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state={...state,zone:'town',gateOpen:true,routeIndex:saved.routeIndex,furthestRoute:saved.routeIndex,waypoints:saved.waypoints,quests:saved.quests,ascendancyTrials:normalizeAscendancyTrials([...saved.ascendancyTrials,...localTrialProgress()]),chapterComplete:saved.routeIndex>=actOne.length,
-  gold:saved.gold,lastTown:saved.lastTown,kills:saved.kills,progression:saved.progression,bossGearRewards:saved.bossGearRewards,enemies:[]};
+ state=restoreTown(state,saved,localTrialProgress());
  updateEquipment({refill:true});
  saveMessage='已讀取存檔 · 獅眼守望';
  guideChoice.close();clearInput();renderVersion();return true;
@@ -177,22 +175,20 @@ function newRunRandom(){
  return gameRandom(seed);
 }
 function reset(askGuide=true,random=newRunRandom()){
- rng=random;combatEvents=new CombatEvents();
+ rng=random;combatEvents=new CombatEvents();visualState=undefined;
  returnFromBranch=null;townPortal=null;
- inventory=new GemInventory();
- townItems=newTownServices({starter:true,individualSockets:true,canonical:true});delete townItems.equipped.weapon;craftSelection={item:null,category:'basic',entry:null,family:null};inventory.setLayout(equippedSocketLayout(townItems));modifiers.remove('town-gear');modifiers.remove('talents');guide=false;
+ modifiers=new ModifierStore();enemyModifiers=new ModifierStore();
+ ({inventory,townItems,state}=createCampaign(localTrialProgress(),modifiers));
+ craftSelection={item:null,category:'basic',entry:null,family:null};guide=false;
  gemEditor.setEnabled(false);packDetail=null;tab='owned';if(panel.open)panel.close();
  if(townDialog.open)townDialog.close();if(guideChoice.open)guideChoice.close();if(gameMenu.open)gameMenu.close();
  clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state={zone:'beach',strand:{guided:false,weapon:false,exile:false,firstGem:false,support:false},gateOpen:false,routeIndex:0,furthestRoute:0,waypoints:[],quests:{flags:[],claimed:[]},ascendancyTrials:localTrialProgress(),chapterComplete:false,player:{x:0,y:0,speed:4,attackRange:12,life:70,maximumLife:70,mana:58,maximumMana:58,energyShield:0,accuracy:90,evasion:15,defence:{}},
-  enemies:openingBeach({guided:true}),lootChests:[],fieldDrops:[],rewardedKills:[],projectiles:[],flasks:starterFlasks(),gold:0,goldDrops:[],pendingLoot:emptyBattleLoot(),time:0,progression:newCampaignProgression(),kills:0};
- updateEquipment({refill:true});
  $('#toast').textContent='';
  if(askGuide){$('#campaign-character').textContent=campaignCharacter.name;guideChoice.showModal();showOrientation();}
 }
 function startGuide(want){
  updateEquipment({refill:true});guideChoice.close();guide=want;tab='owned';clearInput();
- state.strand.guided=want;if(!want){state.strand.exile=true;state.enemies=[...state.enemies,awakeHungryCorpse()];}
+ state=startOpening(state,want);
  notify('在岸上拾取粗製弓，再沿著海岸前進。');
 }
 $('#start-guide').onclick=()=>startGuide(true);
@@ -202,38 +198,18 @@ $('#resume-checkpoint').onclick=resumeCheckpoint;
 $('#replace-checkpoint').onclick=()=>{if(replaceRequested)newRun();else{replaceRequested=true;setupStartup();}};
 function enterTown(options){
  const previousLevel=state.progression.level;
- const fromWaypoint=options?.waypoint===true&&atWaypoint(state);
- const fromPortal=options?.portal===true&&state.zone==='trial'&&!state.dead;
- if(state.zone==='beach'){
-  if(!canEnterTown(state))return;
-  state.progression=grantExperience(state.progression,state.beachXP??0,campaignXpCost);
-  state={...state,zone:'town',enemies:[],projectiles:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],time:0,
-    cooldown:0,skillCooldowns:{},nextSpawn:0,flasks:starterFlasks(state.player),player:{...state.player,activeLeech:undefined,recoupEffects:undefined,divineShieldHits:undefined,lifeCharging:false,lifeRechargeStarted:undefined,lifeRechargeInterruptedAt:undefined,lastAttackHit:undefined,flaskHitReadyAt:undefined,pendingLifeFlaskCharges:undefined,ghostClock:0,ghostShrouds:0,life:state.player.maximumLife,mana:state.player.maximumMana,energyShield:state.player.maximumEnergyShield??0,shieldInterruptedAt:0,shieldCharging:false,x:0,y:0}};
- }else if(state.zone==='trial'&&(state.dead||state.encounter?.phase==='cleared'||fromWaypoint||fromPortal)){
-  const route=advanceRoute(state),furthest=furthestRouteIndex(route);
-  state={...route,routeIndex:furthest,furthestRoute:furthest,chapterComplete:furthest>=actOne.length,zone:'town',dead:false,encounter:null,enemies:[],projectiles:[],fields:[],enemyCasts:[],enemyArrows:[],time:0,
-    flasks:starterFlasks(state.player),player:{...state.player,activeLeech:undefined,recoupEffects:undefined,divineShieldHits:undefined,lifeCharging:false,lifeRechargeStarted:undefined,lifeRechargeInterruptedAt:undefined,lastAttackHit:undefined,flaskHitReadyAt:undefined,pendingLifeFlaskCharges:undefined,ghostClock:0,ghostShrouds:0,life:state.player.maximumLife,mana:state.player.maximumMana,energyShield:state.player.maximumEnergyShield??0,shieldInterruptedAt:0,shieldCharging:false,x:0,y:0}};
- }else return;
- returnFromBranch=null;
- state=rememberTown({...state,lootChests:[],fieldDrops:[]},options?.townId??firstTown);
- const incomingGems=state.pendingLoot.gems;
- const claimed=claimBattleLoot(townItems,state.gold,state.pendingLoot,rng.loot);
- townItems=claimed.town;
- for(const g of incomingGems)if(!inventory.owned.has(g.id)&&townItems.storedGems.has(g.id))transferGem(townItems,inventory,g.id,false);state.gold=claimed.gold;state.pendingLoot=claimed.pending;
- if(claimed.hillock){
-  const loot=claimed.hillock;
-  state.openingLoot='西拉克戰利品：'+loot.gold+' 金幣'+(loot.item?'、'+loot.item.name+'、'+loot.orb:'');
- }
- state.lootReceipt=claimed.claimedGold||claimed.claimedOrbs||claimed.claimedGems||claimed.claimedGear?'回城已收取：'+claimed.claimedGold+' 金幣、'+claimed.claimedOrbs+' 顆通貨、'+claimed.claimedGems+' 顆寶石'+(claimed.claimedGear?'、'+claimed.claimedGear+' 件裝備':''):'';
+ const result=settleTown(state,townItems,inventory,modifiers,rng,options);
+ if(!result)return;
+ ({state,townItems}=result);returnFromBranch=null;
  acc=0;clearInput();$('#toast').textContent='';showLevelGain(previousLevel);saveTown();updates.check();
 }
 function startStage(route,{atArrivalWaypoint=false}={}){
- const next=trialStage(route.routeIndex??0);
+ const next=enterStage(route,rng,atArrivalWaypoint);
  if(!next)return;
  if(state.zone==='town')saveTown();
  if(townDialog.open)townDialog.close();
  returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state=beginExploration(route,next,{random:rng.area});state.player={...state.player,...(atArrivalWaypoint?state.encounter.waypoint:null),shieldInterruptedAt:0,shieldCharging:false};acc=0;clearInput();$('#toast').textContent='';
+ state=next;acc=0;clearInput();$('#toast').textContent='';
 }
 function portalToTown(){
  if(!panel.open||state.zone!=='trial'||state.dead)return;
@@ -246,38 +222,29 @@ function resumeTownPortal(){
  saveTown();
  const {area,parent}=townPortal,hub=state;
  townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state={...area,paused:false,waypoints:hub.waypoints,quests:hub.quests,ascendancyTrials:hub.ascendancyTrials,
-  lastTown:hub.lastTown,furthestRoute:Math.max(hub.furthestRoute??0,area.furthestRoute??0),chapterComplete:hub.chapterComplete,progression:hub.progression,
-  gold:hub.gold,kills:hub.kills,pendingLoot:hub.pendingLoot,bossGearRewards:hub.bossGearRewards,
-  player:{...area.player,life:hub.player.life,mana:hub.player.mana,energyShield:hub.player.energyShield},flasks:hub.flasks};
+ state=restorePortal(area,hub);
  updateEquipment({refill:true});acc=0;clearInput();notify('返回'+area.encounter.stageName);
 }
 $('#resume-town-portal').onclick=resumeTownPortal;
 function leaveTown(){if(state.zone==='town')startStage(state);}
 function nextZone(){
- const route=advanceRoute(state);
- if(route!==state)startStage({...route,furthestRoute:furthestRouteIndex(route)});
+ const route=routeBeyondExit(state);
+ if(route)startStage(route);
 }
 const nearArea=(area,n=1.9)=>area&&Math.hypot(state.player.x-area.x,state.player.y-area.y)<=n;
 function visitBranch(){
- const branch=state.encounter?.branch,rules=areaById(branch?.id);
- if(!rules||!enabled()||mapCleared()||!nearArea(branch)||returnFromBranch)return;
+ const rules=areaById(branchDestination(state,returnFromBranch));
+ if(!enabled()||!rules)return;
  returnFromBranch=state;
  hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state=beginExploration(state,rules,{random:rng.area});
  acc=0;clearInput();notify('進入'+rules.name);
 }
 function leaveBranch(){
- if(!returnFromBranch||state.dead||
-   (state.encounter?.phase!=='cleared'&&!nearArea({x:0,y:0})))return;
+ if(!canReturnToParent(state,returnFromBranch))return;
  const child=state,previous=returnFromBranch,branch=previous.encounter.branch;
  returnFromBranch=null;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state={...previous,waypoints:child.waypoints,progression:child.progression,quests:child.quests,ascendancyTrials:child.ascendancyTrials,bossGearRewards:child.bossGearRewards,
-  pendingLoot:child.pendingLoot,gold:child.gold,kills:child.kills,flasks:child.flasks,
-  fields:[],projectiles:[],enemyArrows:[],enemyCasts:[],events:[],skillCooldowns:{},
-  player:{...previous.player,life:child.player.life,mana:child.player.mana,energyShield:child.player.energyShield,x:branch.x,y:branch.y+1.7},
-  encounter:{...previous.encounter,fairgravesAvailable:previous.encounter.stageId==='ship-graveyard'&&child.quests.flags.includes('allflame')}
- };
+ state=restoreParentArea(previous,child);
  updateEquipment({refill:false});acc=0;clearInput();notify('返回'+previous.encounter.stageName);
 }
 $('#branch-entry').onclick=visitBranch;
@@ -318,9 +285,8 @@ function openWorldMap({activate=false}={}){
   const label=(zone.waypoint?(zone.unlocked?'◆ ':'◇ '):'')+zone.name;
   const mark=zone.destination?button(label,()=>{
    if(zone.id==='town'){townDialog.close();enterTown({waypoint:true});return;}
-   const index=waypointRouteIndex(state,zone.id);
-   if(index===null)return;
-   startStage({...state,routeIndex:index,furthestRoute:furthestRouteIndex(state)},{atArrivalWaypoint:true});
+   const route=routeToWaypoint(state,zone.id);
+   if(route)startStage(route,{atArrivalWaypoint:true});
   },{className:'world-map-node'}):div(label,'world-map-node');
   mark.style.left=zone.position[0]+'%';mark.style.top=zone.position[1]+'%';
   if(zone.current)mark.setAttribute('aria-current','location');
@@ -347,18 +313,10 @@ function renderQuests(npc=null){
   row.append(div('獎勵：'+reward+' · '+({open:'進行中',ready:'可回報',claimed:'已領取',locked:'第二章才可完成'}[status]),'quest-reward'));
   if(status==='ready'&&state.zone==='town'&&!npc)row.append(button('找'+quest.npc,()=>renderNpc(Object.keys(townNpcs).find(k=>townNpcs[k].name===quest.npc))));
   const grant=flask=>{
-   const entry=flask?{kind:'gear',slot:'flask',data:flaskBlueprint(flask)}:null;
-   if(entry&&!bagCanAdd(townItems,inventory,entry)){row.append(div('背包沒有空格，獎勵可稍後再領。','shop-lock'));return;}
-
-   const gem=gemById.get(quest.gem),needGem=gem&&!ownedOrStored().includes(gem.id);
-   if(needGem&&!bagCanAdd(townItems,inventory,{kind:'gem',data:gem})){
-    row.append(div('背包沒有空格，獎勵可稍後再領。','shop-lock'));return;
-   }
-   const result=turnInQuest(state,quest.id,townNpcs[npc].name);
+   const result=claimQuest(state,townItems,inventory,quest.id,townNpcs[npc].name,flask);
    if(!result)return;
-   state=result.state;
-   if(entry)townItems=addGear(townItems,entry.data).town;
-   if(quest.gem&&gemById.has(quest.gem)&&!ownedOrStored().includes(quest.gem))inventory.acquire(gemById.get(quest.gem));
+   if(result.error){row.append(div(result.error,'shop-lock'));return;}
+   ({state,town:townItems}=result);
    updateEquipment();saveTown();renderQuests(npc);
   };
   if(status==='ready'&&state.zone==='town'&&npc){
@@ -388,12 +346,12 @@ const gemEditor=gemEditSession();
 function closeGems(){
  guide=false;gemEditor.setEnabled(false);packDetail=null;
  if(panel.open)panel.close();
- state={...state,paused:false};acc=0;clearInput();if(state.zone==='town')saveTown();toggle.focus();
+ state=pauseCampaign(state,false);acc=0;clearInput();if(state.zone==='town')saveTown();toggle.focus();
 }
 function openGems(){
  if(panel.open||townDialog.open||guideChoice.open||gameMenu.open)return;
  gemEditor.setEnabled(false);packDetail=null;
- state={...state,paused:true};acc=0;clearInput();tab='owned';renderGems();panel.showModal();
+ state=pauseCampaign(state,true);acc=0;clearInput();tab='owned';renderGems();panel.showModal();
 }
 panel.addEventListener('cancel',e=>{e.preventDefault();closeGems();});
 function renderGems(){
@@ -524,9 +482,9 @@ function renderGems(){
  const disposal=entry=>{
   if(state.practice||state.zone==='town'||editing)return;
   details.append(button('丟到地上',()=>{
-   const next=removeBagEntry(townItems,inventory,entry);
+   const next=discardCarried(state,townItems,inventory,entry);
    if(!next)return;
-   townItems=next;state=placeFieldEntries(state,state.player,[entry]);gemEditor.clear();packDetail=null;renderGems();
+   ({state,town:townItems}=next);gemEditor.clear();packDetail=null;renderGems();
   }));
  };
  if(selectedGear){
@@ -535,14 +493,9 @@ function renderGems(){
   if(!equipped)disposal({kind:'gear',data:selectedGear,slot:selectedGear.slot});
   if(!editing&&state.zone==='town'){
    const equip=slot=>{
-    const next=equipGear(townItems,selectedGear.id,slot);
-    const activeNext=activeEquipment(next,equipmentCore(state.progression),state.progression.level);
-    if(!equipped&&!wornSlot(activeNext,selectedGear.id)){
-     const reason=missingRequirements(selectedGear,state.player,state.progression.level).join('、');
-     details.append(div(reason?'需求未達：'+reason:'無法搭配目前武器，或缺少其他裝備提供的素質。','shop-lock'));return;
-    }
-    if(!gearChangeFits({...townItems,equipped:state.player.activeEquipment},activeNext,inventory)){details.append(div('背包沒有位置放卸下的裝備或寶石。','shop-lock'));return;}
-    townItems=next;updateEquipment();saveTown();renderGems();
+    const next=changeEquipment(state,townItems,inventory,selectedGear,slot);
+    if(next.error){details.append(div(next.error,'shop-lock'));return;}
+    townItems=next.town;updateEquipment();saveTown();renderGems();
    };
    if(selectedGear.slot==='flask'&&!equipped){
     for(const [i,key] of flaskSlotIds.entries())details.append(button('配置到 '+(i+1),()=>equip(key)));
@@ -585,13 +538,9 @@ function practice(id){
   suspendedCampaign={combatEvents,rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
    toast:$('#toast').textContent,toastUntil};
  }
- modifiers=new ModifierStore();enemyModifiers=new ModifierStore();reset(false);
- inventory=new GemInventory();inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
- state.practice=true;state.zone='practice';
- for(const candidate of catalog.filter(s=>s.kind==='support'&&compatible(active,s)))inventory.acquire(candidate);
- state.enemies=[{id:'dummy-1',x:6,y:0,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0},
- {id:'dummy-2',x:8,y:1.75,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0},
- {id:'dummy-3',x:8,y:-1.75,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0}];
+ reset(false);
+ ({state,inventory}=practiceSkill(state,active,catalog));
+ hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  notify('試射場：'+active.name+'。從選單離開試射，即可回到主線。');
 }
 function leavePractice(){
@@ -664,11 +613,8 @@ function renderShop(){
   for(const {g,status} of offers){
    const cost=gemPrice(g);
    const item=card({...g,name:g.name+' · '+cost+' 金幣'},()=>{
-    if(!bagCanAdd(townItems,inventory,{kind:'gem',data:g}))return;
-    const bought=purchaseGem({progression:state.progression,campaign:shopCampaign(state),gold:state.gold,
-      catalog,ownedIds:ownedOrStored(),inTown:state.zone==='town'},g.id);
-    inventory.acquire(bought.gem);
-    state.gold=bought.gold;
+    const next=buyGem(state,townItems,inventory,g);
+    if(!next)return;state=next;
     wallet.textContent='持有金幣：'+state.gold;
     saveTown();
     notify('已購買 '+g.name+'，可在寶石背包插上並選為目前技能。');
@@ -755,7 +701,9 @@ function renderGearRow(g,refresh){
  const equipped=!!wornSlot(townItems,g.id);
  const row=div('','town-item');row.append(gearLabel(g,{detail:true}));
  if(state.zone==='town')row.append(button(equipped?'卸下 '+g.name:'穿戴 '+g.name,
-  ()=>{townItems=equipGear(townItems,g.id);updateEquipment();refresh();},{selected:equipped}));
+  ()=>{const next=changeEquipment(state,townItems,inventory,g);
+   if(next.error){row.append(div(next.error,'shop-lock'));return;}
+   townItems=next.town;updateEquipment();refresh();},{selected:equipped}));
  townDialog.append(row);
 }
 function renderNpc(npc){
@@ -780,7 +728,7 @@ function renderVendor(npc){
   const sell=button(offer.sold?'售完':'購買 · '+offer.price+' 金幣',()=>{
    const bought=buyVendorOffer(townItems,state,npc,offer.id,offer.level,inventory);
    if(!bought)return;
-   townItems=bought.town;state.gold=bought.gold;saveTown();notify('已購買 '+bought.item.name+'，請到背包查看。');renderVendor(npc);
+   townItems=bought.town;state=bought.state;saveTown();notify('已購買 '+bought.item.name+'，請到背包查看。');renderVendor(npc);
   });
   const fits=bagCanAdd(townItems,inventory,{kind:'gear',slot:offer.item.slot,data:offer.item});
   if(!fits&&!offer.sold)sell.textContent='背包沒有位置';
@@ -798,10 +746,9 @@ function renderSell(npc){
   row.append(entry.kind==='gear'?gearLabel(entry.data,{detail:true}):div(pickupName(entry)));
   const price=resalePrice(entry);
   row.append(button('賣出 · '+price+' 金幣',()=>{
-   if(state.zone!=='town')return;
-   const next=removeBagEntry(townItems,inventory,entry);
+   const next=sellCarried(state,townItems,inventory,entry);
    if(!next)return;
-   townItems=next;state.gold+=price;saveTown();renderSell(npc);
+   ({state,town:townItems}=next);saveTown();renderSell(npc);
   }));
   townDialog.append(row);
  }
@@ -819,8 +766,7 @@ function renderStash(){
  }
  for(const [orb,count] of Object.entries(townItems.carriedOrbs??{}))row(orb+' ×'+count,{
   label:'存入倉庫',run:()=>{
-   const carriedOrbs={...townItems.carriedOrbs};delete carriedOrbs[orb];
-   townItems={...townItems,carriedOrbs,storedOrbs:creditCurrency(townItems.storedOrbs,Array(count).fill(orb))};saveTown();renderStash();
+   townItems=depositCurrency(townItems,orb);saveTown();renderStash();
   }});
  townDialog.append(heading('通貨倉庫','h3'),vault,div('通貨固定格累計；打造時直接從倉庫扣除。','muted'),heading('背包','h3'));
  for(const g of townItems.gear)row(gearLabel(g),{label:'存入 '+g.name,run:()=>{townItems=transferGear(townItems,g.id,true);renderStash();}},!!wornSlot(townItems,g.id));
@@ -831,8 +777,7 @@ function renderStash(){
  for(const g of townItems.storedGear){
   const entry={kind:'gear',slot:g.slot,data:g};
   row(gearLabel(g),{label:'取出 '+g.name,run:()=>{
-   if(!bagCanAdd(townItems,inventory,entry)||!townItems.storedGear.some(x=>x.id===g.id))return;
-   townItems={...townItems,storedGear:townItems.storedGear.filter(x=>x.id!==g.id),gear:[...townItems.gear,g]};saveTown();renderStash();
+   townItems=withdrawStoredGear(townItems,inventory,g.id);saveTown();renderStash();
   }},!bagCanAdd(townItems,inventory,entry));
  }
  for(const g of townItems.storedGems.values())row(g.name+' · 等級 '+g.level,{label:'取出 '+g.name,run:()=>{transferGem(townItems,inventory,g.id,false);renderStash();}},inventory.owned.has(g.id)||!bagFits([...bagEntries(townItems,inventory),{kind:'gem',data:g}]));
@@ -919,12 +864,12 @@ function renderTalents(){
  const tree=div('','talent-tree');
  townDialog.append(tree);
  renderTalentTree(tree,{progression:state.progression,onRefund:state.zone==='town'&&!state.practice?id=>{
-  const result=refundPassive(state.progression,id);
+  const result=setCampaignPassive(state,id,undefined,{refund:true});
   if(!result)return null;
-  state.progression=result;updateEquipment();saveTown();return state.progression;
+  state=result;updateEquipment();saveTown();return state.progression;
  }:null,onAllocate:(id,option)=>{
   if(state.practice)return;
-  state.progression=allocateTalent(state.progression,id,option);
+  state=setCampaignPassive(state,id,option);
   updateEquipment();return state.progression;
  }});
  if(state.practice)townDialog.append(div('技能試射不會保留或使用主線天賦點。','muted'));
@@ -1050,10 +995,9 @@ function simulate(){
  const previousLevel=state.progression.level;
  const result=advancePlayableField(state,{direction,slot:manualQueued},{hooks,rng,inventory,townItems,shortcuts,modifiers,enemyModifiers});
  manualQueued=null;state=result.state;
- state.combatVisual=combatVisuals(state.combatVisual,state.events,state.time);
- state.animMoving=magnitude>0;
- if(state.combatVisual.strike?.at===state.time&&Math.hypot(state.combatVisual.strike.dx,state.combatVisual.strike.dy)>0)
-  facing={x:state.combatVisual.strike.dx,y:state.combatVisual.strike.dy};
+ visualState=combatVisuals(visualState,state.events,state.time);
+ if(visualState.strike?.at===state.time&&Math.hypot(visualState.strike.dx,visualState.strike.dy)>0)
+  facing={x:visualState.strike.dx,y:visualState.strike.dy};
  for(const ev of state.events??[]){
   if(ev.type==='quest-item')notify('取得 '+ev.label);
   if(ev.type==='spike-hit'&&!state.dead)notify('被尖刺刺中 · 短暫定身');
@@ -1069,18 +1013,14 @@ function simulate(){
  if(!enabled())clearInput();
 }
 let groundSignature=null;
-function strandCan(action){return canInteract()&&state.zone==='beach'&&state.strand&&!state.strand[action]&&strandClose(state.player,action==='support'?'supportChest':action,action==='support'?2.3:2.6);}
+function strandCan(action){return canInteract()&&canInteractOnStrand(state,action);}
 for(const [key,id] of [['weapon','strand-weapon'],['exile','strand-exile'],['support','strand-chest']])$('#'+id).onclick=()=>{
- if(!strandCan(key))return;
- state.strand={...state.strand,[key]:true};
- if(key==='weapon'){
-  townItems=equipGear(townItems,'starter-weapon');updateEquipment({refill:false});notify('已拾取並裝備粗製弓。');
- }else if(key==='exile'){
-  state={...state,enemies:[...state.enemies,awakeHungryCorpse()]};notify('飢餓的屍體從流亡者旁撲了過來！');
- }else{
-  state=placeFieldLoot(state,strandRoute.supportChest,{gems:[gemById.get('momentum')]});
-  notify('大箱子裡有動量輔助，撿起後裝在與主動寶石相連的插槽。');
- }
+ if(!canInteract())return;
+ const next=interactOnStrand(state,townItems,key);
+ if(!next)return;
+ ({state,townItems}=next);
+ if(key==='weapon')updateEquipment({refill:false});
+ notify({weapon:'已拾取並裝備粗製弓。',exile:'飢餓的屍體從流亡者旁撲了過來！',support:'大箱子裡有動量輔助，撿起後裝在與主動寶石相連的插槽。'}[key]);
  renderLootActions();
 };
 function renderLootActions(){
@@ -1102,7 +1042,6 @@ function renderLootActions(){
   if(!result){notify('背包沒有位置或已有這顆寶石。物品仍留在地上。');return;}
   state=result.state;townItems=result.town;notify('已撿取 '+pickupName(entry));
   if(state.zone==='beach'&&entry.kind==='gem'&&entry.data.id==='burning-arrow'&&state.strand){
-   state.strand={...state.strand,firstGem:true};
    if(state.strand.guided){guide=true;openGems();}
   }
   renderLootActions();

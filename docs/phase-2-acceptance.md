@@ -4,8 +4,8 @@
 
 | 項目 | 實際入口與已驗證的斷言 | 待遷移或驗證 |
 |---|---|---|
-| 1 引擎模組化 | 正式模擬每 20ms 呼叫 advancePlayableField，統一命令、實際掉落與寶石經驗；變更裝備、升級走 refreshPlayerEquipment | play 的初始化、區域返回、交易與拾取操作 |
-| 2 渲染隔離 | 灰盒正式入口、桌面及橫向雙指基準均通過 | 移除 UI 對角色、關卡與經濟狀態的直接寫入，驗證快照唯讀 |
+| 1 引擎模組化 | 正式模擬每 20ms 呼叫 advancePlayableField，統一命令、實際掉落與寶石經驗；變更裝備、升級走 refreshPlayerEquipment | 已移到 campaign-commands／inventory-commands：開局、城鎮結算、地圖／傳送門、任務、試射場、拾取和背包操作；待整體驗收 |
+| 2 渲染隔離 | 灰盒正式入口、桌面及橫向雙指基準均通過 | Canvas 繪製已移出 engine，UI 以引擎命令回傳的狀態更新；凍結遊戲狀態後用兩組攝影機位置實際繪圖，確認無回寫；待整體版本回歸 |
 | 3 統一詞綴 | 裝備、天賦、七職業、技能轉傷、輔助額外獲得、藥劑移速、動量、球、地圖怪群預算經 ModifierStore；標籤 all/any/exclude、條件、覆寫優先權、過期及移除有斷言 | 檢查剩餘技能／輔助、被動、恢復及 Debuff 的手算路徑 |
 | 4 統一數值 | 七職業 level 1/2/99/100 及舊存檔 101/1000 的角色和實際配裝一致；每級 +12 生命、+6 魔力、+2 命中，屬性固定，等級 100 封頂；讀檔 HUD、風舞者受傷量、偷取上限 | 傷害來源、資源、九種異常在命中與後續行為的數值 |
 | 5 通用轉換 | convertDamage / scalePackets 既有單元測試 | resolveStats 已實作依賴、取整、上限、禁止與循環拒絕；角色屬性、天賦敏捷轉投射物傷害、實際施放的命中轉攻速及閃避轉暴擊可測。仍待既有特殊替代與承受轉傷跨系統整合 |
@@ -19,4 +19,4 @@
 
 ## 接續
 
-從 repo 根目錄執行 `node --test engine/*.test.mjs`、`node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town`、`node scripts/check-exploration-campaign.mjs`。預發布瀏覽器測試應將本機測試站的 index.html 模組指向 ./play.mjs，以測到當前原始碼；正式打包後再測根入口。開發版可使用 ?seed=1437 重現本機起始種子。接續由 engine/ranger.mjs 的 onImpact 補齊非傷害型異常與事件，再遷移通用轉換與其他詞綴來源。所有列仍在驗收中。
+從 repo 根目錄執行 `node --test engine/*.test.mjs`、`node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town`、`node scripts/check-exploration-campaign.mjs`。本機根目錄啟動 HTTP 後執行 `node scripts/browser-smoke.mjs --source`，測試程式會標定開發版模組並固定 seed=1437；正式打包後再測根入口。開發版可使用 ?seed=1437 重現本機起始種子。接續由 engine/ranger.mjs 的 onImpact 補齊非傷害型異常與事件，再遷移通用轉換與其他詞綴來源。所有列仍在驗收中。

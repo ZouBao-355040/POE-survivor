@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {combatVisuals} from './combat-visuals.mjs';
+import {combatVisuals} from '../combat-visuals.mjs';
 const spark={type:'impact',target:'a',x:2,y:4,damage:4,element:'cold'};
 const fire={type:'fire',manual:true,visual:{kind:'attack',dx:0,dy:-1}};
 test('recoil only follows a real cast, and hit feedback groups damage but does not show a miss as a hit',()=>{

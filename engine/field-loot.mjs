@@ -83,5 +83,7 @@ export function pickFieldEntry(state,town,inventory,id){
  if(!entry)return null;
  const next=takeBagEntry(town,inventory,entry);
  if(!next)return null;
- return {town:next,state:{...state,fieldDrops:state.fieldDrops.filter(d=>d!==entry)},entry};
+ const openingGem=state.zone==='beach'&&state.strand&&entry.kind==='gem'&&entry.data.id==='burning-arrow';
+ return {town:next,state:{...state,...(openingGem?{strand:{...state.strand,firstGem:true}}:{}),
+  fieldDrops:state.fieldDrops.filter(d=>d!==entry)},entry};
 }
