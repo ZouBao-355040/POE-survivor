@@ -1,6 +1,6 @@
-import {strandRoute,strandEdges,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
-import {itemVisual,itemSlotVisual,itemPngUrl} from './item-art.mjs';
-import {combatVisuals,drawStrike,drawReadableProjectile,drawHitCue} from './engine/combat-visuals.mjs';
+import {strandRoute,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
+import {itemVisual,itemSlotVisual} from './item-art.mjs';
+import {combatVisuals} from './engine/combat-visuals.mjs';
 import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskBlueprint,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,offhandMatches,activeEquipment} from './engine/equipment-bases.mjs';
@@ -15,7 +15,8 @@ import {atWaypoint,touchWaypoint,waypointRouteIndex,furthestRouteIndex} from './
 import {gemEditSession} from './engine/gem-edit-session.mjs';
 import {attackSlots,linkedShortcut,shortcutStore,shortcutLabels,controlPlacement,keyboardAttackSlot,mouseAttackSlot} from './engine/combat-controls.mjs';
 import {nearestEnemy} from './engine/world.mjs';
-import {pixelActor,pixelGround,pixelActorBounds,coastArtFiles,registerCoastArt} from './pixel-art.mjs?v=0.5.35';
+import {aspectFit,drawGreybox,drawCoastMap} from './greybox-view.mjs';
+import {loadMapSettings,normalizeMapSettings,saveMapSettings,mapControls} from './map-settings.mjs';
 import {checkpointStore} from './engine/checkpoint.mjs?v=0.5.35';
 import {buildVersion,versionCheck} from './engine/version-check.mjs?v=0.5.35';
 import {recoveryLimit} from './engine/resources.mjs?v=0.5.18';
@@ -41,11 +42,6 @@ import {craftCategories,craftAvailability,craftGear,affixCatalog,affixText} from
 
 const $=s=>document.querySelector(s);
 const panel=$('#gem-panel'),toggle=$('#gear-open'),canvas=$('canvas'),ctx=canvas.getContext('2d'),status=$('#status'),reward=$('#reward');
-for(const [key,file] of Object.entries(coastArtFiles)){
- const bitmap=new Image();
- bitmap.onload=()=>registerCoastArt(key,bitmap);
- bitmap.src=new URL('./assets/coast-art/'+file,import.meta.url).href;
-}
 const town=$('#town'),townDialog=$('#town-dialog'),guideChoice=$('#guide-choice'),gameMenu=$('#game-menu');
 let modifiers=new ModifierStore(),enemyModifiers=new ModifierStore();
 const names={Bow:'弓',Wand:'法杖',Claw:'爪',Shield:'盾牌','One Hand Sword':'單手劍','One Hand Axe':'單手斧',Unarmed:'空手'};
@@ -718,14 +714,6 @@ function gearIcon(g,emptySlot){
  const icon=g?itemVisual(g):itemSlotVisual(emptySlot);svg.dataset.empty=String(!g);
  const use=document.createElementNS(svg.namespaceURI,'use');
  use.setAttribute('href','./assets/item-atlas.svg?v='+buildVersion+'#'+icon.id);svg.append(use);
- if(g){
-  const png=document.createElementNS(svg.namespaceURI,'image');
-  png.setAttribute('width','100%');png.setAttribute('height','100%');
-  png.style.imageRendering='pixelated';
-  const bitmap=new Image();
-  bitmap.onload=()=>{png.setAttribute('href',bitmap.src);use.remove();svg.append(png);};
-  bitmap.src=itemPngUrl(g);
- }
  return svg;
 }
 function gearLabel(g,{detail=false}={}){
@@ -1033,7 +1021,7 @@ canvas.onpointermove=e=>{
  if(origin?.id!==e.pointerId)return;
  const x=e.clientX-origin.x,y=e.clientY-origin.y;
  if(Math.hypot(x,y)>=6)origin.dragged=true;
- if(origin.dragged)dir={x:x/40,y:y/40};
+ if(origin.dragged){const unit=40*aspectFit(canvas.clientWidth,canvas.clientHeight).scale;dir={x:x/unit,y:y/unit};}
 };
 function endDrag(e,click=false){
  if(origin?.id!==e.pointerId)return;
@@ -1172,181 +1160,35 @@ $('#loot-chest-open').onclick=()=>{
  notify('金幣 +'+result.loot.gold+' · 其餘戰利品請在地面撿取');
  renderLootActions();
 };
+let mapSettings=loadMapSettings(),showOverlay=false;
+function syncMapControls(){
+ for(const key of Object.keys(mapControls)){
+  $('#map-'+key).value=mapSettings[key];
+  $('#map-'+key+'-value').textContent=mapSettings[key]+'%';
+ }
+}
+for(const key of Object.keys(mapControls))$('#map-'+key).oninput=event=>{
+ mapSettings=normalizeMapSettings({...mapSettings,[key]:Number(event.target.value)});
+ saveMapSettings(mapSettings);syncMapControls();
+};
+$('#map-reset').onclick=()=>{mapSettings=normalizeMapSettings();saveMapSettings(mapSettings);syncMapControls();};
+$('#overlay-toggle').onclick=()=>{showOverlay=!showOverlay;$('#overlay-toggle').setAttribute('aria-pressed',String(showOverlay));};
+syncMapControls();
+let previousZone=null,viewCamera=null,lastDrawTime;
 function render(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(2,devicePixelRatio||1),cw=Math.round(w*dpr),ch=Math.round(h*dpr);
+ if(!w||!h)return;
  if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
- ctx.setTransform(dpr,0,0,dpr,0,0);
- const p=state.player,scale=Math.min(w,h)/20;
- const trial=state.zone==='trial'?state.encounter:null;
- if(!(scale>0))return;
- pixelGround(ctx,{width:w,height:h,player:p,scale,zone:state.zone,theme:trial?.theme,time:state.time,useIllustration:false});
- const point=o=>[w/2+(o.x-p.x)*scale,h/2+(o.y-p.y)*scale];
- function dot(o,r,c){const [x,y]=point(o);ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r*scale,0,Math.PI*2);ctx.fill();}
- if(state.zone==='beach'){
-  if(state.strand)for(const [key,loc,label] of [['weapon',strandRoute.weapon,'粗製弓'],['exile',strandRoute.exile,'受傷的流亡者'],['support',strandRoute.supportChest,'大箱子']]){
-   if(state.strand[key])continue;
-   const [x,y]=point(loc);
-   ctx.fillStyle='#232022';ctx.fillRect(x-8,y-6,16,12);ctx.fillStyle=key==='support'?'#d3aa5d':'#e6d5a8';ctx.fillRect(x-5,y-3,10,5);
-   ctx.fillStyle='#ffe6a8';ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillText(label,x,y-9);ctx.textAlign='start';
-  }
-  const [gx,gy]=point(gate),top=Math.round(gy-scale*4),bottom=Math.round(gy+scale*4),u=Math.max(2,Math.round(scale/6));
-  const left=Math.round(gx)-2*u;
-  ctx.fillStyle='#1a1d20';ctx.fillRect(left-u,top-u,6*u,bottom-top+2*u);
-  ctx.fillStyle=state.gateOpen?'#426756':'#76594c';ctx.fillRect(left,top,4*u,bottom-top);
-  for(let y=top;y<bottom;y+=4*u){
-   ctx.fillStyle=state.gateOpen?'#8cbc97':'#af8464';ctx.fillRect(left,y,4*u,Math.min(u,bottom-y));
-  }
-  ctx.fillStyle='#f8dca3';ctx.font='bold 13px sans-serif';ctx.textAlign='center';
-  ctx.fillText(state.gateOpen?'獅眼守望 →':'城門',gx,gy-scale*4-7);ctx.textAlign='start';
- }
- if(trial?.ascendancy){
-  const asc=trial.ascendancy;
-  for(const trap of asc.spikes){
-   const [x,y]=point(trap),phase=spikePhase(trap,state.time).kind,w=trap.width*scale,h=trap.height*scale;
-   ctx.fillStyle=phase==='active'?'#844642':phase==='warning'?'#866440':'#434343';
-   ctx.fillRect(Math.round(x-w/2),Math.round(y-h/2),Math.round(w),Math.round(h));
-   ctx.strokeStyle=phase==='warning'?'#ffdb85':phase==='active'?'#ffc294':'#b2a388';ctx.lineWidth=2;
-   ctx.strokeRect(Math.round(x-w/2),Math.round(y-h/2),Math.round(w),Math.round(h));
-   const tile=Math.max(8,Math.round(scale*.62));
-   for(let xx=x-w/2+tile/2;xx<x+w/2-1;xx+=tile)for(let yy=y-h/2+tile/2;yy<y+h/2-1;yy+=tile){
-    if(phase==='active'){ctx.fillStyle='#f4d4a8';ctx.fillRect(Math.round(xx)-1,Math.round(yy)-3,3,6);ctx.fillRect(Math.round(xx),Math.round(yy)-6,1,8);}
-    else{ctx.fillStyle=phase==='warning'?'#ffc773':'#292b2c';ctx.fillRect(Math.round(xx)-1,Math.round(yy)-1,3,3);}
-   }
-  }
-  const [x,y]=point(asc.plaque);
-  ctx.fillStyle=asc.plaqued?'#4b8c80':'#8a7a5c';ctx.fillRect(Math.round(x)-9,Math.round(y)-13,18,18);
-  ctx.strokeStyle=asc.plaqued?'#bcedcb':'#f0d8ac';ctx.strokeRect(Math.round(x)-7,Math.round(y)-11,14,14);
-  ctx.fillStyle='#fff0bc';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(asc.plaqued?'回程傳送門':'試煉石碑',x,y-19);ctx.textAlign='start';
- }
- if(trial?.branch||trial?.questItem&&!trial.questItem.taken){
-  const markers=[trial.branch,trial.questItem&&!trial.questItem.taken?trial.questItem:null].filter(Boolean);
-  for(const marker of markers){
-   const [x,y]=point(marker);
-   ctx.fillStyle='#283638';ctx.fillRect(Math.round(x)-8,Math.round(y)-7,16,14);
-   ctx.strokeStyle='#e2c17b';ctx.strokeRect(Math.round(x)-8,Math.round(y)-7,16,14);
-   ctx.fillStyle='#f7df9d';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(marker.label??marker.name,x,y-11);ctx.textAlign='start';
-  }
- }
- if(trial?.waypoint){
-  const [x,y]=point(trial.waypoint),lit=state.waypoints?.includes(trial.stageId),u=Math.max(2,Math.round(scale/6));
-  ctx.fillStyle='#273039';ctx.fillRect(Math.round(x)-4*u,Math.round(y)-3*u,8*u,6*u);
-  ctx.strokeStyle=lit?'#90d9fc':'#c5c2a7';ctx.lineWidth=2;ctx.strokeRect(Math.round(x)-3*u,Math.round(y)-2*u,6*u,4*u);
-  ctx.fillStyle=lit?'#c9f1ff':'#e6dfb5';ctx.fillRect(Math.round(x)-u,Math.round(y)-u,2*u,2*u);
-  ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText('傳送之陣',x,y-4*u);ctx.textAlign='start';
- }
- if(trial?.mode==='exploration'&&!trial.ascendancy){
-  const [x,y]=point(trial.exit),open=(!trial.requiresBoss||trial.bossDefeated)&&trial.glyphs.every(g=>g.taken)&&
-   (!trial.questItem||trial.questItem.taken)&&(!trial.fullClear||!trial.packs.length&&!state.enemies.length);
-
-  const u=Math.max(2,Math.round(scale/7));
-  ctx.fillStyle='#17191b';ctx.fillRect(Math.round(x)-6*u,Math.round(y)-6*u,12*u,12*u);
-  ctx.fillStyle=open?'#87ac7a':'#986951';ctx.fillRect(Math.round(x)-5*u,Math.round(y)-5*u,10*u,10*u);
-  ctx.fillStyle='#293139';ctx.fillRect(Math.round(x)-3*u,Math.round(y)-3*u,6*u,8*u);
-  ctx.fillStyle='#f8dca3';ctx.font='bold 13px sans-serif';ctx.textAlign='center';
-  ctx.fillText(open?(trial.parent?'返回主路':'區域出口'):'出口未開啟',x,y-7*u);ctx.textAlign='start';
- }
- for(const chest of state.lootChests??[]){
-  const [x,y]=point(chest),px=Math.round(x),py=Math.round(y),u=Math.max(2,Math.round(scale/7));
-  if(x<-40||x>w+40||y<-40||y>h+40)continue;
-  ctx.fillStyle='#1a1715';ctx.fillRect(px-5*u,py-3*u,10*u,7*u);
-  ctx.fillStyle=chest.chapter?'#ae753c':'#8c5a34';ctx.fillRect(px-4*u,py-2*u,8*u,5*u);
-  ctx.fillStyle='#f4cd70';ctx.fillRect(px-4*u,py,8*u,u);ctx.fillRect(px-u,py-u,2*u,3*u);
-  ctx.font='bold 12px sans-serif';ctx.fillStyle='#ffe49d';ctx.textAlign='center';
-  ctx.fillText(chest.chapter?'章節寶箱':'戰利品寶箱',x,y-5*u);ctx.textAlign='start';
- }
- const lootMarkers=new Map();
- for(const drop of state.fieldDrops??[]){
-  const key=drop.x+','+drop.y;
-  const group=lootMarkers.get(key)??{drop,n:0};group.n++;lootMarkers.set(key,group);
- }
- for(const {drop,n} of lootMarkers.values()){
-  const [x,y]=point(drop);if(x<-48||x>w+48||y<-30||y>h+30)continue;
-  dot(drop,.20,drop.kind==='gem'?'#69d8a0':drop.kind==='orb'?'#edc483':'#e1dcca');
-  ctx.font='bold 11px sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff0cc';
-  ctx.fillText(n===1?pickupName(drop):n+' 件掉落物',x,y-6);ctx.textAlign='start';
- }
- for(const glyph of trial?.glyphs??[]){
-  if(glyph.taken)continue;
-  dot(glyph,.32,'#efd184');const [gx,gy]=point(glyph);
-  ctx.fillStyle='#f7e5ac';ctx.font='bold 12px sans-serif';ctx.fillText('雕紋',gx-12,gy-12);
- }
- for(const f of state.fields??[]){
-  const [x,y]=point(f);
-  if(f.tornadoImpact){
-   const t=Math.max(0,Math.min(1,(state.time-f.start)/f.duration));
-   ctx.save();ctx.globalAlpha=1-t;ctx.strokeStyle='#c8e5dc';ctx.lineWidth=2;
-   for(let i=0;i<3;i++){
-    const phase=i*Math.PI*2/3+t*4;
-    ctx.beginPath();ctx.arc(x,y,scale*(.25+t*.65),phase,phase+1.20);ctx.stroke();
-   }
-   ctx.restore();continue;
-  }
-  if(f.beamTo){const [bx,by]=point(f.beamTo);ctx.strokeStyle='#d8c9ff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(bx,by);ctx.stroke();continue;}ctx.globalAlpha=f.visual?.34:.23;ctx.fillStyle=f.color??'#b7d879';ctx.beginPath();ctx.arc(x,y,(f.radius??1)*scale,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
- }
- for(const cast of state.enemyCasts??[]){
-  if(cast.kind==='arrow-windup'){
-   const [x,y]=point(cast),progress=Math.max(0,1-(cast.impactAt-state.time)/cast.windup);
-   ctx.save();ctx.setLineDash([5,5]);ctx.globalAlpha=.35+progress*.45;ctx.strokeStyle='#efaaee';ctx.lineWidth=1.5;
-   ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+cast.dx*cast.range*scale,y+cast.dy*cast.range*scale);ctx.stroke();ctx.restore();
-   continue;
-  }
-  const [x,y]=point(cast),r=cast.radius*scale;
-  const progress=Math.max(0,1-(cast.impactAt-state.time)/cast.windup);
-  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
-  ctx.fillStyle=(cast.element==='cold'?'rgba(113,161,240,':'rgba(234,76,27,')+(0.12+progress*.22)+')';ctx.fill();
-  ctx.strokeStyle=cast.element==='cold'?'#9cdcff':'#f79255';ctx.lineWidth=2;ctx.stroke();
-  ctx.beginPath();ctx.arc(x,y,r*progress,0,Math.PI*2);ctx.stroke();
- }
- for(const arrow of state.enemyArrows??[]){
-  const [x,y]=point(arrow),tail=scale*.65,spread=scale*.14,back=scale*.23;
-  ctx.beginPath();ctx.strokeStyle='#ffbaff';ctx.lineWidth=2.25;
-  ctx.moveTo(x-arrow.dx*tail,y-arrow.dy*tail);ctx.lineTo(x,y);
-  ctx.lineTo(x-arrow.dx*back-arrow.dy*spread,y-arrow.dy*back+arrow.dx*spread);
-  ctx.moveTo(x,y);ctx.lineTo(x-arrow.dx*back+arrow.dy*spread,y-arrow.dy*back-arrow.dx*spread);
-  ctx.stroke();
- }
- const lock=enabled()?nearestEnemy(p,state.enemies,p.attackRange??10):null;
- for(const e of state.enemies){
-  const [x,y]=point(e),boss=!!e.boss,bounds=pixelActorBounds(x,y,scale,e),bar=boss?28:16,top=bounds.y-5;
-  pixelActor(ctx,x,y,scale,e,state.time,!(e.frozenUntil>state.time));
-  ctx.fillStyle='#17191b';ctx.fillRect(Math.round(x-bar/2)-1,top-1,bar+2,5);
-  ctx.fillStyle=boss?'#e99467':'#d98187';ctx.fillRect(Math.round(x-bar/2),top,Math.round(bar*Math.max(0,Math.min(1,e.life/e.maximumLife))),3);
-  if(e===lock){
-   const px=Math.max(1,Math.round(scale/13)),rx=Math.ceil(bounds.w/2)+2*px,ry=Math.ceil(bounds.h/2)+2*px,cy=Math.round(bounds.y+bounds.h/2),cx=Math.round(x);
-   ctx.fillStyle='#f9cd77';
-   for(const sx of [-1,1])for(const sy of [-1,1]){
-    const bx=cx+sx*rx,by=cy+sy*ry;
-    ctx.fillRect(sx<0?bx:bx-3*px,by,4*px,px);
-    ctx.fillRect(bx,sy<0?by:by-3*px,px,4*px);
-   }
-  }
-  if(boss){ctx.fillStyle='#ffd1a4';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.fillText(e.name,x,top-4);ctx.textAlign='start';}
- }
- for(const a of state.projectiles){
-  if(a.delay>0)continue;
-  const [x,y]=point(a);if(a.noCollision&&a.pulseEvery){ctx.globalAlpha=.17;dot(a,.9,a.color);ctx.globalAlpha=1;dot(a,.25,a.color);continue;}
-  if(a.tornadoStage==='payload'){
-   const t=1-Math.min(1,a.remainingRange/Math.max(.001,a.flight));
-   const lift=Math.sin(Math.PI*t)*scale*1.75;
-   const landing={x:a.x+a.dx*a.remainingRange,y:a.y+a.dy*a.remainingRange};
-   const [lx,ly]=point(landing);
-   ctx.save();ctx.globalAlpha=.55;ctx.strokeStyle='#c8e5dc';ctx.lineWidth=1.4;
-   ctx.beginPath();ctx.ellipse(lx,ly,scale*.34,scale*.19,0,0,Math.PI*2);ctx.stroke();
-   ctx.globalAlpha=1;ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(x,y-lift);
-   ctx.lineTo(x-a.dx*scale*.48,y-lift-a.dy*scale*.48+(2*t-1)*scale*-.44);ctx.stroke();ctx.restore();continue;
-  }
-  const secondary=a.tornadoStage==='secondary',primary=a.tornadoStage==='primary';
-  const trail=primary?1.00:secondary?Math.min(.76,a.age*a.speed):.65;
-  if(a.skill.source==='spell'){
-   drawReadableProjectile(ctx,x,y,scale,a,trail*.62,secondary);dot(a,.18,a.color??'#d5e8ff');
-  }else drawReadableProjectile(ctx,x,y,scale,a,Math.max(.8,trail),secondary);
- }
- const strike=state.combatVisual?.strike;
- pixelActor(ctx,Math.round(w/2),Math.round(h/2),scale,{isPlayer:true,life:p.life,facingX:facing.x,strike},state.time,state.animMoving);
- drawStrike(ctx,w/2,h/2-scale*.26,scale,strike,state.time);
- for(const hit of state.combatVisual?.hits??[]){const [x,y]=point(hit);drawHitCue(ctx,x,y,scale,hit,state.time);}
- let phase=0;
- for(const [k,n] of Object.entries(hooks.charges.snapshot(state.time))){for(let i=0;i<n;i++){const a=state.time*1.9+(phase++)*1.9;dot({x:p.x+.91*Math.cos(a),y:p.y+.91*Math.sin(a)},.12,{power:'#a5bdff',frenzy:'#80db8c',endurance:'#e88985'}[k]);}}
+ const p=state.player,trial=state.zone==='trial'?state.encounter:null,fit=aspectFit(w,h);
+ const now=performance.now(),alpha=lastDrawTime===undefined?1:-Math.expm1(-9*(now-lastDrawTime)/1000);
+ const zone=trial?.stageId??state.zone,target={x:p.x-12,y:p.y-6.75};
+ viewCamera=trial?.camera??(zone!==previousZone?target:{x:viewCamera.x+(target.x-viewCamera.x)*alpha,y:viewCamera.y+(target.y-viewCamera.y)*alpha});
+ previousZone=zone;lastDrawTime=now;
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#101417';ctx.fillRect(0,0,w,h);
+ ctx.save();ctx.translate(fit.left,fit.top);ctx.scale(fit.scale,fit.scale);ctx.beginPath();ctx.rect(0,0,960,540);ctx.clip();
+ drawGreybox(ctx,state,viewCamera);drawCoastMap(ctx,state,mapSettings,false);
+ if(showOverlay||gameMenu.open)drawCoastMap(ctx,state,mapSettings,true);
+ ctx.restore();
  $('#life').value=p.life/p.maximumLife;$('#life-num').textContent=Math.ceil(p.life)+'/'+p.maximumLife;
  $('#mana').value=p.maximumMana?p.mana/p.maximumMana:0;$('#mana-num').textContent=p.maximumMana?Math.floor(p.mana)+'/'+p.maximumMana:'血魔法';
  const shield=$('#es-meter');shield.hidden=!(p.maximumEnergyShield>0||p.rules?.ghostDance);
@@ -1439,7 +1281,7 @@ function render(){
     trial.glyphs.some(g=>!g.taken)?'收集雕紋 · 出口在右側':'前往區域出口 '+exitDirection;
   }
   if(trial.fullClear&&trial.phase!=='cleared'){
-   const remaining=trial.packs.reduce((n,p)=>n+p.enemies.length,0)+state.enemies.length+(trial.bossDefeated||trial.phase==='boss'?0:1);
+   const remaining=trial.packs.reduce((n,p)=>n+p.enemies.length,0)+(trial.sleeping?.length??0)+state.enemies.length+(trial.bossDefeated||trial.phase==='boss'?0:1);
    hud.textContent+=' · 剩餘 '+remaining+' 隻';
    if(remaining>0&&remaining<=3){
     const p=state.player,targets=[...state.enemies,...trial.packs];

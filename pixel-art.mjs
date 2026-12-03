@@ -63,7 +63,7 @@ export function pixelActorBounds(x,y,scale,actor){
   const pixel=actorPixelSize(scale,actor);
   return {x:Math.round(x-8*pixel),y:Math.round(y-(actor.isPlayer?12:11)*pixel),w:pixel*16,h:pixel*15};
  }
- const h=Math.max(16,Math.round(scale*({ranger:2.05,drowned:1.65,crab:1.10,gatekeeper:2.93}[kind]??1.65))));
+ const h=Math.max(16,Math.round(scale*({ranger:2.05,drowned:1.65,crab:1.10,gatekeeper:2.93}[kind]??1.65)));
  const w=Math.round(h*image.width/image.height),foot=Math.round(y+scale*.33);
  return {x:Math.round(x-w/2),y:foot-h,w,h};
 }

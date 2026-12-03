@@ -1,5 +1,5 @@
 export const enemyArrowLimit=48;
-export const playerArrowRadius=.46;
+export const playerArrowRadius=.2;
 
 export function aimEnemyArrow(enemy,player,time){
  const dx=player.x-enemy.x,dy=player.y-enemy.y,n=Math.hypot(dx,dy);

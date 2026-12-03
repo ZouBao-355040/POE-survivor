@@ -1,3 +1,4 @@
+import {recordFieldExploration} from './coast-layout.mjs';
 import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
 import {chargeEffects} from './charges.mjs';
 import {characterExperience} from './monster-level.mjs';
@@ -17,7 +18,7 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead||state.progression?.pendingChoices>0)return {...state,events:[]};
  let flasks=state.flasks;
@@ -30,6 +31,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   const stepSpeed=player.speed+(player.moveBase??player.speed)*(player.movePerTotem??0)*totems;
   const speed=stepSpeed*(1+(momentum?.movementSpeed(time)??0)+beltMovementSpeed(player,flasks));
   onMove?.(stepSpeed*dt);player.x+=direction.x/length*speed*dt;player.y+=direction.y/length*speed*dt;
+  if(constrain)Object.assign(player,constrain(state.player,player));
  }
  if(enemyStats&&spawnInterval>0)while(nextSpawn<=time){enemies.push(spawnEnemy('enemy-'+nextId++,player,random()*Math.PI*2,spawnRadius,enemyStats));nextSpawn+=spawnInterval;}
  if(Number.isFinite(player.maximumMana))player.mana=Math.min(player.maximumMana-(player.reservedMana??0),(player.mana??0)+manaRegen*dt);
@@ -56,7 +58,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  advancePlayerLeech(player,dt);
  enemies=enemies.map(e=>{
   let target=e;
-  const speed=e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*((e.chilledUntil>time||e.ensnaredUntil>time)?.7:1);
+  const speed=e.engaged===false||e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*((e.chilledUntil>time||e.ensnaredUntil>time)?.7:1);
   const retreating=!!(e.packHome&&distance(e.packHome,player)>11);
   const destination=retreating?e.packHome:player;
   const stop=retreating?.35:e.attackRange??.5;
@@ -75,9 +77,12 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   }
   if(e.life>0&&target.life<=0){target.killCredit='player-dot';player=recoverOnKill(player);}
   target={...target,dots:(e.dots??[]).filter(i=>i.end>time+dt),ignites:(e.ignites??[]).filter(i=>i.end>time+dt)};
-  return target.life>0?{...moveToward(target,destination,speed,dt,stop),retreating}:target;
+  if(target.life<=0)return target;
+  const haste=target.packId!==undefined&&enemies.some(ally=>ally.hasteAura&&ally.life>0&&ally.packId===target.packId&&distance(ally,target)<=4);
+  const moved=moveToward(target,destination,speed*(haste?1.15:1),dt,stop);
+  return {...moved,...(constrain?constrain(target,moved,target.radius):null),retreating};
  });
- const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
+ const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const shocked=t.shockedUntil>time;const next=onImpact(shocked?{...t,defence:{...t.defence,increasedTaken:(t.defence?.increasedTaken??0)+.15}}:t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=shocked?{...next,defence:t.defence}:next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
  const env={player,enemies,hit,time:time+dt};
  const fields=[],spawned=[];
  env.spawn=p=>spawned.push(p);
@@ -134,7 +139,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   for(const e of enemies){
    if(e.life<=0||player.life<=0||!e.attack||e.retreating||e.frozenUntil>time)continue;
    e.attackCooldown=Math.max(0,(e.attackCooldown??0)-dt);
-   if(e.attackCooldown!==0||Math.hypot(e.x-player.x,e.y-player.y)>(e.attackRange??.5)+1e-8)continue;
+   if(e.engaged===false||e.attackCooldown!==0||Math.hypot(e.x-player.x,e.y-player.y)>(e.attackRange??.5)+1e-8)continue;
    e.attackCooldown=1/e.attack.attacksPerSecond;
    if(e.arrow){
     const aim=aimEnemyArrow(e,player,time+dt);
@@ -222,5 +227,5 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   wallet={gold:state.gold+collected.amount,goldDrops:collected.remaining};
   if(collected.amount>0)events.push({type:'gold',amount:collected.amount});
  }
- return {...state,...wallet,...(flasks?{flasks}:{}),progression,dead:player.life<=0,player,enemies:enemies.filter(e=>e.life>0),projectiles,fields,...(enemyCasts.length||state.enemyCasts?{enemyCasts}:{}),...(enemyArrows.length||state.enemyArrows?{enemyArrows}:{}),time:time+dt,nextSpawn,nextId,cooldown,...(skillCooldowns?{skillCooldowns}:{}),events};
+ return {...state,...(state.zone&&state.encounter?.layout!=='coast'?{fieldExploration:recordFieldExploration(state.fieldExploration,player)}:{}),...wallet,...(flasks?{flasks}:{}),progression,dead:player.life<=0,player,enemies:enemies.filter(e=>e.life>0),projectiles,fields,...(enemyCasts.length||state.enemyCasts?{enemyCasts}:{}),...(enemyArrows.length||state.enemyArrows?{enemyArrows}:{}),time:time+dt,nextSpawn,nextId,cooldown,...(skillCooldowns?{skillCooldowns}:{}),events};
 }

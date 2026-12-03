@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-Hant"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.38">
+<title>流亡倖存者</title><link rel="stylesheet" href="./game.css?v=0.5.39">
 </head><body>
 <canvas aria-label="流亡倖存者戰場"></canvas>
-<header><div class="brand">流亡倖存者 <small>v0.5.38</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="map-open" aria-haspopup="dialog">地圖</button><button id="gear-open" aria-haspopup="dialog">背包</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
+<header><div class="brand">流亡倖存者 <small>v0.5.39</small> <button id="version-badge" hidden>有新版</button></div><div id="status">載入引擎中…</div><button id="overlay-toggle" aria-pressed="false">疊圖</button><button id="map-open" aria-haspopup="dialog">地圖</button><button id="gear-open" aria-haspopup="dialog">背包</button><button id="talent-open" aria-haspopup="dialog">天賦</button><button id="menu-open" aria-haspopup="dialog">選單</button></header>
 <section class="meters" aria-label="角色資源"><div class="meter-side"><label>生命<progress id="life" max="1" value="1"></progress><span id="life-num"></span></label><div id="flask-life" class="flask flask-life" title="小型生命藥劑 · 充能滿時使用">紅水 21/21</div></div><div class="meter-side"><label>魔力<progress id="mana" max="1" value="1"></progress><span id="mana-num"></span></label><div id="flask-mana" class="flask flask-mana" title="小型魔力藥劑 · 充能滿時使用">藍水 24/24</div></div></section>
 <div id="es-meter" hidden></div>
 <div id="gold-hud" aria-label="持有金幣">金幣 0</div>
@@ -56,10 +56,16 @@
 </dialog>
 <dialog id="game-menu" aria-labelledby="menu-title">
  <h2 id="menu-title">遊戲選單</h2><p id="checkpoint-status" class="muted" role="status"></p>
+<fieldset id="map-settings"><legend>地圖顯示設定</legend>
+<label>地形底色<input id="map-terrain" type="range" min="0" max="80"><output id="map-terrain-value"></output></label>
+<label>牆壁邊線<input id="map-wall" type="range" min="10" max="100"><output id="map-wall-value"></output></label>
+<label>地標<input id="map-marker" type="range" min="20" max="100"><output id="map-marker-value"></output></label>
+<label>中央地圖縮放<input id="map-zoom" type="range" min="50" max="150"><output id="map-zoom-value"></output></label>
+<button id="map-reset">恢復地圖預設值</button></fieldset>
  <section id="version-message" hidden aria-label="版本更新"><p id="version-message-copy"></p><div class="button-row"><button id="apply-version" hidden>儲存並重新載入</button><button id="dismiss-version">先不更新</button></div></section><p id="restart-warning" hidden>重開會放棄本局進度、物品，並刪除此瀏覽器的獅眼守望存檔。</p>
  <div class="button-row"><button id="menu-start">回到遊戲</button><button id="exit-practice" hidden>離開試射 · 返回主線</button><button id="restart">重新開始</button><button id="confirm-restart" hidden>確認重開本局</button></div>
 </dialog>
 <dialog id="gem-panel" aria-labelledby="gem-title"></dialog>
 <noscript>請開啟 JavaScript 才能玩。</noscript>
-<script type="module" src="./releases/v0.5.38/play.mjs"></script>
+<script type="module" src="./releases/v0.5.39/play.mjs"></script>
 </body></html>
