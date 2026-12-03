@@ -18,5 +18,9 @@ export function igniteFromPackets(packets,modifiers,context={},critical=false,mu
 }
 export function igniteIntervals(instances,start,end){
  const cuts=[start,end,...instances.flatMap(i=>[i.start,i.end]).filter(t=>t>start&&t<end)].sort((a,b)=>a-b);
- return cuts.slice(1).map((to,i)=>({start:cuts[i],end:to,rate:Math.max(0,...instances.filter(x=>x.start<=cuts[i]&&x.end>cuts[i]).map(x=>x.rate))}));
+ return cuts.slice(1).map((to,i)=>{
+  const from=cuts[i];
+  const strongest=instances.filter(x=>x.start<=from&&x.end>from).reduce((best,x)=>!best||x.rate>best.rate?x:best,null);
+  return {start:from,end:to,rate:strongest?.rate??0,...(strongest?.origin?{origin:strongest.origin}:{})};
+ });
 }

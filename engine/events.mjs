@@ -43,6 +43,6 @@ export class CombatEvents {
  recently(actor,type,seconds=4){const t=this.#last.get(actor)?.get(type);return t!==undefined&&this.#time-t<seconds;}
  conditions(actor,state){
  const ratio=state.maximumLife>0?state.life/state.maximumLife:0;
- return {fullLife:ratio>=1,lowLife:ratio<=.5,moving:!!state.moving,stationary:!state.moving,hitRecently:(this.recently(actor,'hit')||this.recently(actor,'onHit')),killedRecently:(this.recently(actor,'kill')||this.recently(actor,'onKill')),critRecently:(this.recently(actor,'criticalHit')||this.recently(actor,'onCrit')),beenHitRecently:(this.recently(actor,'receivedHit')||this.recently(actor,'onDamageTaken'))};
+ return {fullLife:ratio>=(state.rules?.fullLifeThreshold??1),lowLife:ratio<=(state.rules?.lowLifeThreshold??.5),moving:!!state.moving,stationary:!state.moving,hitRecently:(this.recently(actor,'hit')||this.recently(actor,'onHit')),killedRecently:(this.recently(actor,'kill')||this.recently(actor,'onKill')),critRecently:(this.recently(actor,'criticalHit')||this.recently(actor,'onCrit')),beenHitRecently:(this.recently(actor,'receivedHit')||this.recently(actor,'onDamageTaken'))};
  }
 }

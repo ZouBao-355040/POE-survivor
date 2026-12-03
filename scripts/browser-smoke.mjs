@@ -29,7 +29,6 @@ async function visit({width,height,mobile,saved=false}){
  page.on('response',r=>{if(r.status()>=400&&/\.mjs(\?|$)|\.css(\?|$)|\/coast-art\//.test(r.url()))failures.push(r.status()+' '+r.url());});
  if(saved)await page.addInitScript(({k,v})=>{if(!localStorage.getItem(k))localStorage.setItem(k,v);},{k:checkpointKey,v:raw});
  if(!saved)await page.clock.install();
- if(!mobile)await page.addInitScript(()=>{Math.random=()=>.99;});
  await openGame(page);
  await page.locator('.brand').filter({hasText:'v'+buildVersion}).waitFor();
  const el=id=>page.locator('#'+id);

@@ -1,5 +1,5 @@
 import {ailmentStats,defenceDuringAilments} from './elemental-ailments.mjs';
-import {ModifierStore} from './modifiers.mjs';
+import {ModifierStore,modifierSource} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
 import {recordFieldExploration} from './coast-layout.mjs';
 import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
@@ -44,6 +44,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   onMove?.(stepSpeed*dt);player.x+=direction.x/length*speed*dt;player.y+=direction.y/length*speed*dt;
   if(constrain)Object.assign(player,constrain(state.player,player));
  }
+ player.moving=player.x!==state.player.x||player.y!==state.player.y;
  if(enemyStats&&spawnInterval>0)while(nextSpawn<=time){enemies.push(spawnEnemy('enemy-'+nextId++,player,random()*Math.PI*2,spawnRadius,enemyStats));nextSpawn+=spawnInterval;}
  if(Number.isFinite(player.maximumMana))player.mana=Math.min(player.maximumMana-(player.reservedMana??0),(player.mana??0)+manaRegen*dt);
  const warcryRegen=player.warcryUntil>time?player.maximumLife*(player.warcryRegen??0)*Math.min(dt,player.warcryUntil-time):0;
@@ -81,12 +82,19 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
    if(target.life<=0)break;
    const rates=mitigateDot({fire:i.rate},defence);
    target=applyDamage(target,Object.fromEntries(Object.entries(rates).map(([k,v])=>[k,v*(i.end-i.start)])),target.rules).state;
+   if(target.life<=0)target.dotOrigin=i.origin;
   }
   if(target.life>0){
    const dots=e.dots??[],bleeds=dots.filter(i=>i.key==='bleed');
    const damage=integrateDot(dots.filter(i=>i.key!=='bleed').map(i=>i.type==='chaos'&&e.witherUntil>time?{...i,rate:i.rate*1.15}:i),time,time+dt,defence);
    damage.physical+=integrateBleed(bleeds,time,time+dt,movingUntil,defence);
    target=applyDamage(target,damage,target.rules).state;
+   if(target.life<=0){
+    // Simultaneous effects retain a stable cause. Strongest eligible contribution wins ties by application order.
+    const active=dots.filter(i=>i.start<time+dt&&i.end>time&&i.rate>0);
+    const amount=i=>i.key==='bleed'?integrateBleed([i],time,time+dt,movingUntil,defence):integrateDot([i],time,time+dt,defence)[i.type];
+    target.dotOrigin=active.map(i=>({effect:i,damage:amount(i)})).filter(x=>x.damage>0).sort((a,b)=>b.damage-a.damage)[0]?.effect.origin;
+   }
   }
   if(e.life>0&&target.life<=0){target.killCredit='player-dot';player=recoverOnKill(player);}
   target={...target,dots:(e.dots??[]).filter(i=>i.end>time+dt),ignites:(e.ignites??[]).filter(i=>i.end>time+dt)};
@@ -95,7 +103,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   const moved=moveToward(target,destination,speed*(haste?1.15:1),dt,stop);
   return {...moved,...(constrain?constrain(target,moved,target.radius):null),retreating};
  });
- const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const next=onImpact(t,p,time+dt,sourcePlayer);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
+ const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const next=onImpact(t,p,time+dt,sourcePlayer,env);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
  const env={player,enemies,hit,time:time+dt};
  const fields=[],spawned=[];
  env.spawn=p=>spawned.push(p);
@@ -121,9 +129,13 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
    if(outgoing!==1)skill={...skill,hitDamageMultiplier:(skill.hitDamageMultiplier??1)*outgoing};
    const end=chargeEffects(charges?.snapshot(time+dt));
    const def=player.defence??{};
-   const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,
-    additionalPhysicalReduction:(def.additionalPhysicalReduction??0)+end.additionalPhysicalReduction,
-    additionalElementalReduction:(def.additionalElementalReduction??0)+end.additionalElementalReduction}},skill,modifiers:enemyModifiers,combatTime:time+dt,
+   const defenceContext={localSources:[modifierSource('charges:endurance',[
+    {stat:'additionalPhysicalReduction',kind:'flat',value:end.additionalPhysicalReduction},
+    {stat:'additionalElementalReduction',kind:'flat',value:end.additionalElementalReduction}])]};
+   const takenAs=modifiers?.damageTakenAs({tags:[skill.source,skill.attackKind].filter(Boolean)})??[];
+   const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,takenAs:[...(def.takenAs??[]),...takenAs],
+    additionalPhysicalReduction:modifiers.calculate(def.additionalPhysicalReduction??0,'additionalPhysicalReduction',defenceContext),
+    additionalElementalReduction:modifiers.calculate(def.additionalElementalReduction??0,'additionalElementalReduction',defenceContext)}},skill,modifiers:enemyModifiers,combatTime:time+dt,
     rolls:{critical:random(),confirmation:random(),block:random(),ignite:random(),...(skill.source==='spell'&&(player.defence?.suppressionChance>0||player.defence?.spellDodge>0)?{suppress:random(),suppressRetry:random()}:{})}});
    if(result.rechargeInterrupted&&!(player.rules?.wickedWard&&player.shieldCharging&&time+dt-player.shieldRechargeStarted<4)){
     result.target.shieldInterruptedAt=time+dt;result.target.shieldCharging=false;
@@ -235,7 +247,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   if(economy&&player.life>0)dropped.push({x:e.x,y:e.y,amount:e.goldReward??1});
   const baseXP=e.experienceReward??0,earned=characterExperience(baseXP,progression?.level??1,e.monsterLevel);
   combatEvents?.emit('onKill',e.killCredit==='player-dot'?'player':e.lastHitSource??'player',{
-   owner:'player',target:e.id,skill:e.lastHitSkill,parentId:e.lastHitEvent,rootId:e.lastHitRoot,
+   owner:'player',target:e.id,skill:e.lastHitSkill,parentId:e.lastHitEvent,rootId:e.lastHitRoot,...(e.killCredit==='player-dot'?e.dotOrigin:null),
    kind:e.killCredit==='player-dot'?'dot':'hit'},{chargeOnKill:e.chargeOnKill,time:time+dt});
   events.push({type:'kill',target:e.id,credit:e.killCredit,experience:baseXP,
    ...(e.monsterLevel?{monsterLevel:e.monsterLevel,characterExperience:earned}:{}),gold:e.goldReward??1,boss:!!e.boss,x:e.x,y:e.y,name:e.name,rarity:e.rarity});

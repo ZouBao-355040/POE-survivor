@@ -121,7 +121,7 @@ function resumeCheckpoint(){
  if(startupSave.status!=='ready')return false;
  const saved=startupSave;
  reset(false,saved.rng);
- inventory=saved.inventory;townItems=seedFlasks({...saved.town,individualSockets:true});
+ inventory=saved.inventory;townItems=initVendorStock(seedFlasks({...saved.town,individualSockets:true}),saved.progression.level,rng.vendor);
  hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state=restoreTown(state,saved,localTrialProgress());
  updateEquipment({refill:true});
@@ -204,9 +204,9 @@ function enterTown(options){
  acc=0;clearInput();$('#toast').textContent='';showLevelGain(previousLevel);saveTown();updates.check();
 }
 function startStage(route,{atArrivalWaypoint=false}={}){
+ if(state.zone==='town')saveTown();
  const next=enterStage(route,rng,atArrivalWaypoint);
  if(!next)return;
- if(state.zone==='town')saveTown();
  if(townDialog.open)townDialog.close();
  returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state=next;acc=0;clearInput();$('#toast').textContent='';
@@ -231,7 +231,6 @@ function nextZone(){
  const route=routeBeyondExit(state);
  if(route)startStage(route);
 }
-const nearArea=(area,n=1.9)=>area&&Math.hypot(state.player.x-area.x,state.player.y-area.y)<=n;
 function visitBranch(){
  const rules=areaById(branchDestination(state,returnFromBranch));
  if(!enabled()||!rules)return;
@@ -454,7 +453,7 @@ function renderGems(){
  wear.append(div('力量 '+state.player.strength+' · 敏捷 '+state.player.dexterity+' · 智慧 '+state.player.intelligence,'muted'));
  wear.append(div('護甲 '+(defence.armour??0)+' · 閃避 '+(state.player.evasion??0)+' · 護盾 '+(state.player.maximumEnergyShield??0),'muted'));
  wear.append(div('主攻擊：'+(chosen?.name??'普通攻擊'),'muted'));
- if(chosen)wear.append(button('改用普通攻擊',()=>{inventory.automatic.clear();inventory.manual=null;inventory.selected=null;renderGems();}));
+ if(chosen)wear.append(button('改用普通攻擊',()=>{inventory.useBasicAttack();renderGems();}));
  const rows=bagEntries(townItems,inventory);
  const grid=div('','pack-grid');
  const layout=bagLayout(rows);
@@ -717,9 +716,7 @@ function renderNpc(npc){
  townDialog.append(actions);
 }
 function renderVendor(npc){
- const person=townNpcs[npc],before=townItems;
- townItems=initVendorStock(townItems,state.progression.level,rng.vendor);
- if(before!==townItems)saveTown();
+ const person=townNpcs[npc];
  townPage(person.name+' · '+person.shop);
  townDialog.append(button('返回'+person.name,()=>renderNpc(npc)),
   div('角色每升 1 級換一批貨。同級來回進城、關閉商店或讀檔都不會補貨。購買前可查看詞綴和插槽。','muted'));
@@ -1158,9 +1155,9 @@ function render(){
  }
  $('#town-entry').hidden=!canEnterTown(state);
  const branchEntry=$('#branch-entry'),branchReturn=$('#branch-return');
- branchEntry.hidden=!(trial?.branch&&nearArea(trial.branch)&&enabled()&&!mapCleared());
+ branchEntry.hidden=!(enabled()&&branchDestination(state,returnFromBranch));
  branchEntry.textContent=trial?.branch?'進入'+trial.branch.name:'進入支線';
- branchReturn.hidden=!(trial?.parent&&!state.dead&&(trial.phase==='cleared'||nearArea({x:0,y:0})));
+ branchReturn.hidden=!(canReturnToParent(state,returnFromBranch));
  branchReturn.textContent=trial?.ascendancy?.plaqued?'使用回程傳送門':trial?.parent?'返回'+(areaById(trial.parent)?.name??'主路'):'返回主路';
  $('#trial-plaque').hidden=!nearTrialPlaque(state);
 

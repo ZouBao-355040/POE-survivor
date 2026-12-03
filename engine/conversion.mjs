@@ -29,6 +29,7 @@ export function scalePackets(packets,modifiers,context={},increasedHitDamage=0){
  if(p.history.some(t=>['fire','cold','lightning'].includes(t)))keys.push('elementalDamage');
  const b=modifiers.breakdown(keys,context);
  if(b.override!==undefined)throw new Error('Damage override requires explicit calculation rule');
- return {...p,amount:Math.max(0,p.amount*(1+b.increased+increasedHitDamage)*b.multipliers.reduce((a,b)=>a*b,1))};
+ const scaled=p.amount*(1+b.increased+increasedHitDamage)*b.multipliers.reduce((a,b)=>a*b,1);
+ return {...p,amount:b.prohibited?0:Math.min(b.cap,Math.max(b.floor,scaled))};
  });
 }
