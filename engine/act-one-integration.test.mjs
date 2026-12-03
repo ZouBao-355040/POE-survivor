@@ -17,7 +17,8 @@ test('all 11 main areas and 4 optional maps have spawnable packs, physical exits
  for(const area of all){
   const s=beginExploration(base,area),e=s.encounter;
   assert.equal(e.packs.length,area.packs,area.id);
-  assert.deepEqual(e.packs.map(p=>p.enemies.length),Array(area.packs).fill(area.packSize));
+  if(e.layout==='coast')assert.ok(e.packs.every(p=>p.enemies.length>=3&&p.enemies.length<=6));
+  else assert.deepEqual(e.packs.map(p=>p.enemies.length),Array(area.packs).fill(area.packSize));
   assert.ok(e.exit.x>e.packs.at(-1).x&&e.margin>=8);
   if(area.parent){
    const parent=beginExploration(base,actOne.find(a=>a.id===area.parent));

@@ -1,3 +1,4 @@
+import {coastPoint} from '../engine/coast-layout.mjs';
 // Deterministic engine run using actual gems, movement, cooldowns, enemies and loot.
 // This is a scripted route and kiting baseline, not a human clear time or mobile FPS test.
 import {actOne,sideAreas} from '../engine/act-one.mjs';
@@ -83,7 +84,8 @@ function settle(){
 }
 function run(area=null){
  const oldLevel=state.progression.level;
- if(area)state=beginExploration({...state,flasks:starterFlasks(state.player)},area);
+ if(area)state=beginExploration({...state,flasks:starterFlasks(state.player)},area,{random});
+ const coastRoute=[[40,53],[40,39],[12,39],[12,22],[56,22],[56,10],[72,10]].map(coastPoint);
  let shots=0,kills=0,lowest=state.player.life;
  const hooks=rangerHooks({modifiers,inventory,random});
  for(let i=0;i<13500&&!state.dead&&(area?state.encounter.phase!=='cleared':!canEnterTown(state));i++){
@@ -94,6 +96,10 @@ function run(area=null){
    e.glyphs.find(g=>!g.taken)??
    (area.id==='ship-graveyard'&&e.fairgravesAvailable&&!e.fairgravesSeen?e.fairgravesPosition:null)??
    (e.fullClear?(e.packs[0]??foe):null)??e.exit):gate;
+  if(e?.layout==='coast'&&coastRoute.length){
+   if(distance(p,coastRoute[0])<.6)coastRoute.shift();
+   objective=coastRoute[0]??objective;
+  }
   let direction=move(p,objective);
   if(foe&&distance(p,foe)<12){
    const d=distance(p,foe);

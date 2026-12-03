@@ -1,3 +1,4 @@
+import {coastCameraTarget,coastTier,resumeEnemy,recordCoastExploration,coastLandmarks,coastPacks,inCoastArena,slideOnCoast} from './coast-layout.mjs';
 import {strandRoute,positionOnStrand} from './twilight-strand.mjs';
 import {newSpikeTrial,settleSpikes,trialLength} from './ascendancy-trial.mjs';
 import {regionalEnemy,openingLevel} from './monster-level.mjs';
@@ -81,7 +82,7 @@ export function beginTrial(state,rules=coastRules,mapMods){
  const refillAt=rules.refillAt??Math.floor(maxActive/2);
  if(!Number.isSafeInteger(maxActive)||maxActive<1||!Number.isSafeInteger(refillAt)||refillAt<0||refillAt>=maxActive)
   throw new RangeError('Active ceiling must exceed the non-negative refill line');
- return {...state,zone:'trial',time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
+ return {...state,zone:'trial',fieldExploration:undefined,time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
   paused:false,combatVisual:undefined,lootChests:[],openedChests:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
   player:{...clearTransientRecovery(state.player),x:0,y:0},encounter:{...budget,generated:0,arrivals:0,
    duration:rules.duration,maxActive,refillAt,phase:'waves',bossReason:null,heldEnemy:null,
@@ -174,12 +175,21 @@ export function beginExploration(state,rules=coastRules,mapMods){
  const flow=bends[e.stageId]??[0,0,0,0,0];
  const lanes=[-2.7,2.8,-1.7,1.5],branch=sideAt(rules.id);
 
- const packs=Array.from({length:e.groups},(_,group)=>{
-  const x=8+group*4.1,y=flow[Math.min(flow.length-1,Math.floor(group/e.groups*flow.length))]+lanes[(group+e.rank)%lanes.length];
+ const coast=e.stageId==='coast';
+ const packs=Array.from({length:coast?coastPacks.length:e.groups},(_,group)=>{
+  const x=coast?coastPacks[group].x:8+group*4.1,y=coast?coastPacks[group].y:flow[Math.min(flow.length-1,Math.floor(group/e.groups*flow.length))]+lanes[(group+e.rank)%lanes.length];
 
-  return {x,y,enemies:Array.from({length:e.perGroup},(_,i)=>{
+  // Upgrade share is provisional: four in five upgraded packs are magic.
+  const random=mapMods?.random??Math.random;
+  const rarity=coast&&random()<.3?(random()<.8?'magic':'rare'):'normal';
+  const count=!coast?e.perGroup:rarity==='rare'?5:rarity==='magic'?3+Math.floor(random()*2):4+Math.floor(random()*3);
+  return {x,y,rarity,enemies:Array.from({length:count},(_,i)=>{
    const band=group,angle=i*2.399963,r=i===0?0:1+Math.floor((i-1)/6);
-   return regionalEnemy(routeNormal(e,e.stageId+'-'+(group*e.perGroup+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
+   const enemy=regionalEnemy(routeNormal(e,e.stageId+'-'+(group*e.perGroup+i),x+Math.cos(angle)*r,y+Math.sin(angle)*r,band,i),rules.areaLevel);
+   if(!coast)return enemy;
+   const kind=rarity==='rare'&&i>0?'normal':rarity;
+   const maximumLife=Math.round(enemy.maximumLife*(kind==='rare'?2:kind==='magic'?1.4:1));
+   return {...enemy,rarity:kind,maximumLife,life:maximumLife,packId:group,...(kind==='rare'?{hasteAura:true}:{})};
   })};
  });
  return {...next,encounter:{...e,mode:'exploration',phase:'explore',packs,endX,areaLevel:rules.areaLevel??null,waypoint:rules.waypoint?{x:4,y:2.5}:null,
@@ -188,27 +198,43 @@ export function beginExploration(state,rules=coastRules,mapMods){
   ascendancy:rules.ascendancy?newSpikeTrial():null,requiresBoss:!!e.boss&&rules.requireBoss!==false,parent:rules.parent??null,fullClear:!!rules.fullClear,questItem:rules.questItem?{...rules.questItem,x:endX-5,y:4,taken:false}:null,
   fairgravesAvailable:rules.id==='ship-graveyard'&&!!state.quests?.flags?.includes('allflame'),
   fairgravesSeen:false,fairgravesPosition:rules.id==='ship-graveyard'?{x:endX-8,y:-4}:null,
+  ...(coast?{layout:'coast',camera:coastCameraTarget(next.player),exploration:recordCoastExploration(null,next.player),waypoint:coastLandmarks.waypoint,bossPosition:coastLandmarks.boss,exit:coastLandmarks.exit,
+   branch:branch?{...coastLandmarks.branch,id:branch.id,name:branch.name}:null,total:packs.reduce((sum,p)=>sum+p.enemies.length,0)}:{}),
   glyphs:e.glyphs.map((g,i)=>({...g,x:8+i*(endX-14)/2,y:i===1?-6:5}))}};
 }
 function stepExploration(state,dt,options){
  const e=state.encounter,player=state.player,near=(target,range)=>Math.hypot(player.x-target.x,player.y-target.y)<=range;
- const waking=e.packs.filter(pack=>near(pack,5.6)),waiting=e.packs.filter(pack=>!near(pack,5.6));
+ const coast=e.layout==='coast',camera=e.camera??coastCameraTarget(player);
+ const reachable=pack=>coast?pack.enemies.some(enemy=>coastTier(enemy,player,camera)!=='sleep'):near(pack,5.6);
+ const waking=e.packs.filter(reachable),waiting=e.packs.filter(pack=>!reachable(pack));
  const arrivals=waking.flatMap(pack=>pack.enemies.map(enemy=>({...enemy,packHome:{x:enemy.x,y:enemy.y}})));
  const fairgravesStarts=e.fairgravesAvailable&&!e.fairgravesSeen&&near(e.fairgravesPosition,5);
  if(fairgravesStarts){
   const {x,y}=e.fairgravesPosition;
   arrivals.push(regionalEnemy(shoreEnemy('fairgraves',x,y,3700,{boss:true,name:'費爾船長',speed:1.78,range:1.6,physical:19,attacksPerSecond:.64,experienceReward:25,radius:.8}),e.areaLevel,{boss:true}));
  }
- const bossStarts=!!(e.boss&&!e.bossDefeated&&e.phase!=='boss'&&near(e.bossPosition,7));
+ const bossStarts=!!(e.boss&&!e.bossDefeated&&e.phase!=='boss'&&(e.layout==='coast'?inCoastArena(player):near(e.bossPosition,7)));
  if(bossStarts){
   const {x,y}=e.bossPosition;
   arrivals.push(regionalEnemy(createStageBoss({x:x-8,y},e),e.areaLevel,{boss:true}));
  }
- let next=collectGlyphs(stepWorld({...state,enemies:[...state.enemies,...arrivals],
+ const sleeping=[],active=[];
+ for(const enemy of [...state.enemies,...(e.sleeping??[]),...arrivals]){
+  if(!coast){active.push(enemy);continue;}
+  const tier=coastTier(enemy,player,camera);
+  if(tier==='sleep')sleeping.push(enemy.sleepSince===undefined?{...enemy,sleepSince:state.time}:enemy);
+  else active.push({...resumeEnemy(enemy,state.time),engaged:enemy.engaged||tier==='render'});
+ }
+ let next=collectGlyphs(stepWorld({...state,enemies:active,
   encounter:{...e,packs:waiting,generated:e.generated+waking.reduce((n,p)=>n+p.enemies.length,0),
    phase:bossStarts?'boss':e.phase,bossReason:bossStarts?'approach':e.bossReason,fairgravesSeen:e.fairgravesSeen||fairgravesStarts}},
-  dt,{...options,...(e.ascendancy?.lockedUntil>state.time?{direction:{x:0,y:0}}:null),enemyStats:null}));
- next.player={...next.player,x:Math.max(-3,Math.min(e.endX+4,next.player.x)),y:Math.max(-e.margin,Math.min(e.margin,next.player.y))};
+  dt,{...options,...(e.layout==='coast'?{constrain:slideOnCoast}:null),...(e.ascendancy?.lockedUntil>state.time?{direction:{x:0,y:0}}:null),enemyStats:null}));
+ if(coast){
+  const target=coastCameraTarget(next.player),alpha=-Math.expm1(-9*dt);
+  next.encounter={...next.encounter,sleeping,camera:{x:camera.x+(target.x-camera.x)*alpha,y:camera.y+(target.y-camera.y)*alpha},
+   exploration:recordCoastExploration(e.exploration,next.player)};
+ }
+ if(!e.layout)next.player={...next.player,x:Math.max(-3,Math.min(e.endX+4,next.player.x)),y:Math.max(-e.margin,Math.min(e.margin,next.player.y))};
  if(e.ascendancy)return settleSpikes(next);
  if(next.dead)return next;
  if(bossStarts)next.events.push({type:'boss-arrives',reason:'approach',name:e.boss.name});
