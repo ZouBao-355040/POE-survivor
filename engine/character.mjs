@@ -1,3 +1,4 @@
+import {scale} from './core.mjs';
 import {ModifierStore} from './modifiers.mjs';
 export const classAttributes=Object.freeze({Ranger:[14,32,14],Marauder:[32,14,14],Witch:[14,14,32],Duelist:[23,23,14],Templar:[23,14,23],Shadow:[14,23,23],Scion:[20,20,20]});
 // A playable profile owns both starter equipment and the starting point of the passive tree.
@@ -28,12 +29,14 @@ export class Character {
  const [s,d,i]=classAttributes[this.className];
  const strength=Math.floor(c(s,'strength')),dexterity=Math.floor(c(d,'dexterity')),intelligence=Math.floor(c(i,'intelligence'));
  const base=levelBaseStats(this.level),a=attributeBonuses({strength,dexterity,intelligence});
- const derived=new ModifierStore();
- derived.replace('attributes',[
- {stat:'evasion',kind:'increased',value:a.evasionIncrease},
- {stat:'energyShield',kind:'increased',value:a.energyShieldIncrease}
- ]);
- const defence=(base,stat)=>{const b=m.breakdown(stat,context),a=derived.breakdown(stat);return b.override??Math.floor(Math.max(0,(base+b.flat)*(1+b.increased+a.increased)*b.multipliers.reduce((x,y)=>x*y,1)));};
- return {strength,dexterity,intelligence,maximumLife:Math.floor(c(base.life+a.life,'maximumLife')),maximumMana:Math.floor(c(base.mana+a.mana,'maximumMana')),accuracy:Math.floor(c(base.accuracy+a.accuracy,'accuracy')),meleePhysicalIncrease:a.meleePhysicalIncrease,evasion:defence(15,'evasion'),energyShield:defence(0,'energyShield'),armour:Math.floor(c(0,'armour'))};
+ const stat=(base,name,attributeIncrease=0)=>{
+  const b=m.breakdown(name,context);
+  return b.override??Math.round(scale(base,b.flat,b.increased+attributeIncrease,b.multipliers));
+ };
+ const baseAccuracy=base.accuracy+a.accuracy+m.breakdown('accuracy',context).flat;
+ return {strength,dexterity,intelligence,maximumLife:stat(base.life+a.life,'maximumLife'),
+  maximumMana:stat(base.mana+a.mana,'maximumMana'),baseAccuracy,accuracy:stat(base.accuracy+a.accuracy,'accuracy'),
+  meleePhysicalIncrease:a.meleePhysicalIncrease,evasion:stat(15,'evasion',context.disableDexterityEvasion?0:a.evasionIncrease),
+  energyShield:stat(0,'energyShield',a.energyShieldIncrease),armour:stat(0,'armour')};
  }
 }

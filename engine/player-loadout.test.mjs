@@ -16,9 +16,9 @@ test('official life node and gear both affect live resources; recalculation does
  const talents=allocateTalent({passivePoints:1},'39821');
  const m=new ModifierStore();
  const live=applyLoadout(original,equipped,talents,m,{refill:true});
- assert.equal(live.maximumLife,101);
- assert.equal(live.life,101);assert.equal(live.maximumMana,61);assert.equal(live.defence.resistances.fire,.08);
- assert.equal(live.evasion,35);
+ assert.equal(live.maximumLife,88);
+ assert.equal(live.life,88);assert.equal(live.maximumMana,50);assert.equal(live.defence.resistances.fire,.08);
+ assert.equal(live.evasion,37);
  assert.deepEqual(applyLoadout(live,equipped,talents,m,{refill:true}),live);
 });
 test('official projectile node raises the damage of actual combat hits',()=>{

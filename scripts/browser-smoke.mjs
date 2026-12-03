@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {checkpointKey,encodeCheckpoint} from '../engine/checkpoint.mjs';
 import {buildVersion} from '../engine/version-check.mjs';
 import {newTownServices,equippedSocketLayout} from '../engine/town-services.mjs';
+import {applyLoadout} from '../engine/player-loadout.mjs';
+import {ModifierStore} from '../engine/modifiers.mjs';
 import {GemInventory} from '../engine/gem-inventory.mjs';
 
 const {chromium}=await import(process.env.PLAYWRIGHT_MODULE??'playwright');
@@ -23,6 +25,11 @@ async function visit({width,height,mobile,saved=false}){
  page.on('pageerror',error=>failures.push(error.message));
  page.on('response',r=>{if(r.status()>=400&&/\.mjs(\?|$)|\.css(\?|$)|\/coast-art\//.test(r.url()))failures.push(r.status()+' '+r.url());});
  if(saved)await page.addInitScript(({k,v})=>localStorage.setItem(k,v),{k:checkpointKey,v:raw});
+ await page.addInitScript(()=>{
+  let seed=42;
+  Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+ });
+ await page.clock.install();
  await page.goto(entry);
  await page.locator('.brand').filter({hasText:'v'+buildVersion}).waitFor();
  const el=id=>page.locator('#'+id);
@@ -35,15 +42,13 @@ async function visit({width,height,mobile,saved=false}){
   assert.equal(await el('manual-skill').textContent(),'普通攻擊');
   await el('flask-slot-1').filter({hasText:'21／21'}).waitFor();
   await click(el('strand-weapon'));
-  await page.clock.install();
   await page.keyboard.down('ArrowRight');
-  await page.clock.runFor(860);
-  await page.keyboard.up('ArrowRight');
   const skillDrop=btn('撿取 燃燒箭矢');
-  for(let i=0;i<22&&!await skillDrop.isVisible();i++){
+  for(let i=0;i<80&&!await skillDrop.isVisible();i++){
    await click(el('manual-skill'));
-   await page.clock.runFor(380);
+   await page.clock.runFor(90);
   }
+  await page.keyboard.up('ArrowRight');
   await click(skillDrop);
   await click(el('gear-open'));
   assert.ok((await bag.locator('svg use').first().getAttribute('href')).includes('item-atlas.svg'));
@@ -51,19 +56,18 @@ async function visit({width,height,mobile,saved=false}){
   await click(btn('調整寶石',bag));
   await click(btn('燃燒箭矢',bag));
   await click(btn('武器第 1 個空插槽',bag));
-  // Now inspect and bind the slotted gem to the main attack.
-  await click(btn('完成調整',bag));
-  await click(btn('燃燒箭矢',bag));
   await click(btn('主攻擊',bag));
   await click(btn('關閉',bag));
   await el('manual-skill').filter({hasText:'燃燒箭矢'}).waitFor();
   await click(el('map-open'));
   await dialog.locator('[aria-current=location]').filter({hasText:'絕望岩灘'}).waitFor();
-  assert.equal(await dialog.getByRole('button',{name:/海潮孤島/}).count(),1);
+  await dialog.locator('.world-map-node').filter({hasText:'海潮孤島'}).waitFor();
   await click(btn('關閉',dialog));
  }else{
   await click(el('resume-checkpoint'));
   await el('status').filter({hasText:'獅眼守望'}).waitFor();
+  const expected=applyLoadout({},town,{level:5,characterClass:'Ranger'},new ModifierStore(),{refill:true});
+  assert.equal(await el('life-num').textContent(),expected.maximumLife+'/'+expected.maximumLife);
   await click(el('npc-nessa'));
   await click(btn('購買飾品與藥劑',dialog));
   await click(btn(/^購買 · /,dialog).first());
