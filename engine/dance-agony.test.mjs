@@ -25,13 +25,13 @@ test('allocated Wind Dancer protects first attack, switches after a true hit, an
  const world={player:{...p,evasion:0,lifeRegen:0},enemies:[{...target,accuracy:1000,attack:{...skill,attacksPerSecond:1}}],projectiles:[]};
  const opts={enemyModifiers:new ModifierStore(),random:()=>.4};
  const first=stepWorld(world,.05,opts);
- near(first.player.life,62);near(first.player.lastAttackHit,.05);
+ near(first.player.life,p.life-8);near(first.player.lastAttackHit,.05);
  const staggered=stepWorld({...first,time:.95,enemies:[{...first.enemies[0],attackCooldown:.03}]},.05,opts);
- near(staggered.player.life,50);
+ near(staggered.player.life,p.life-20);
  const onlySpell=stepWorld({...staggered,enemies:[],enemyCasts:[{x:0,y:0,radius:1,damage:10,element:'fire',impactAt:2}],time:2},.05,opts);
- near(onlySpell.player.life,40);near(onlySpell.player.lastAttackHit,1);
+ near(onlySpell.player.life,p.life-30);near(onlySpell.player.lastAttackHit,1);
  const reset=stepWorld({...staggered,time:4.95,enemies:[{...staggered.enemies[0],attackCooldown:.04}]},.05,opts);
- near(reset.player.life,42);
+ near(reset.player.life,p.life-28);
  const retry=retryBeach({...staggered,zone:'beach',dead:true});
  assert.equal(retry.player.lastAttackHit,undefined);
 });

@@ -57,6 +57,7 @@ let clock=performance.now();
 function render(){assert.ok(frames.length,'animation stopped');clock+=20;frames.shift()(clock);assert.notEqual(id('status').textContent,'引擎錯誤');}
 if(savedTown){
  id('resume-checkpoint').onclick();render();
+ if(!process.env.GAME_RELEASE)assert.equal(id('life-num').textContent,'57/57');
  const ui=id('town-dialog'),find=(label)=>ui.flatten().find(n=>n.textContent===label);
  const click=label=>{const b=find(label);assert.ok(b&&!b.disabled,label);b.onclick();};
  id('npc-nessa').onclick();click('購買飾品與藥劑');
