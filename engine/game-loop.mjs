@@ -19,9 +19,11 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead)return {...state,events:[]};
+ combatEvents?.advance(dt);
+ charges?.snapshot(state.time??0);
  let flasks=state.flasks;
  let player={...state.player},enemies=state.enemies.map(e=>({...e})),projectiles=[],events=[];
  let time=state.time??0,nextSpawn=state.nextSpawn??0,nextId=state.nextId??0;
@@ -117,6 +119,19 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
    result.target.defence=def;
    const affected=interruptLifeRecharge(player,result.target,time+dt);
    player=recordDivineShieldHit(consumeGhostShroud(queueHitRecoup(player,affected),result),result,time+dt);
+   if(combatEvents){
+    const payload={target:'player',skill:skill.id??skill.attackKind??skill.source,tags:skill.context?.tags,damage:result.mitigation?.total??0};
+    const attempt=combatEvents.emit('onAttackAttempt',attacker.id,payload);
+    const child={...payload,parentId:attempt.id,rootId:attempt.id};
+    if(result.hit.hit){
+     if(result.mitigation?.blocked)combatEvents.emit('onBlock','player',{...child,target:attacker.id});
+     else{
+      const landed=combatEvents.emit('onHit',attacker.id,child);
+      if(result.hit.critical)combatEvents.emit('onCrit',attacker.id,{...child,parentId:landed.id});
+     }
+     if(payload.damage>0)combatEvents.emit('onDamageTaken','player',{...child,target:attacker.id});
+    }
+   }
    events.push({type:'enemyAttack',source:attacker.id,attackKind:skill.attackKind,hit:result.hit.hit,blocked:result.mitigation?.blocked??false,dead:result.dead??false});
   };
   const swept=moveEnemyArrows(enemyArrows,dt,state.player,player);
@@ -206,6 +221,9 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   flaskCharges+=player.flaskLoadout?chargesForMonster(e):e.flaskChargeReward??1;
   if(economy&&player.life>0)dropped.push({x:e.x,y:e.y,amount:e.goldReward??1});
   const baseXP=e.experienceReward??0,earned=characterExperience(baseXP,progression?.level??1,e.monsterLevel);
+  combatEvents?.emit('onKill',e.killCredit==='player-dot'?'player':e.lastHitSource??'player',{
+   owner:'player',target:e.id,skill:e.lastHitSkill,parentId:e.lastHitEvent,rootId:e.lastHitRoot,
+   kind:e.killCredit==='player-dot'?'dot':'hit'},{chargeOnKill:e.chargeOnKill,time:time+dt});
   events.push({type:'kill',target:e.id,credit:e.killCredit,experience:baseXP,
    ...(e.monsterLevel?{monsterLevel:e.monsterLevel,characterExperience:earned}:{}),gold:e.goldReward??1,boss:!!e.boss,x:e.x,y:e.y,name:e.name,rarity:e.rarity});
   addSouls?.(1,time+dt);
@@ -227,6 +245,13 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
   const collected=collectGold(player,state.goldDrops??[],dropped,{all:progression?.level>(state.progression?.level??1)});
   wallet={gold:state.gold+collected.amount,goldDrops:collected.remaining};
   if(collected.amount>0)events.push({type:'gold',amount:collected.amount});
+ }
+ if(combatEvents){
+  for(const key of ['life','mana','energyShield']){
+   const delta=(player[key]??0)-(state.player[key]??0);
+   if(delta)combatEvents.emit('onResourceChange','player',{resource:key,delta,value:player[key]});
+  }
+  events.push(...combatEvents.frame);
  }
  return {...state,...(state.zone&&state.encounter?.layout!=='coast'?{fieldExploration:recordFieldExploration(state.fieldExploration,player)}:{}),...wallet,...(flasks?{flasks}:{}),progression,dead:player.life<=0,player,enemies:enemies.filter(e=>e.life>0),projectiles,fields,...(enemyCasts.length||state.enemyCasts?{enemyCasts}:{}),...(enemyArrows.length||state.enemyArrows?{enemyArrows}:{}),time:time+dt,nextSpawn,nextId,cooldown,...(skillCooldowns?{skillCooldowns}:{}),events};
 }

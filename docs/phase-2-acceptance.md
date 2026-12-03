@@ -9,9 +9,9 @@
 | 3 統一詞綴 | 裝備與天賦分來源 replace，配裝重算結果相等 | 藥劑、時效 Buff、Debuff、地圖、技能／輔助、球、條件、標籤與優先權 |
 | 4 統一數值 | 七職業 level 1/2/99/100 及舊存檔 101/1000 的角色和實際配裝一致；每級 +12 生命、+6 魔力、+2 命中，屬性固定，等級 100 封頂；讀檔 HUD、風舞者受傷量、偷取上限 | 傷害來源、資源、九種異常在命中與後續行為的數值 |
 | 5 通用轉換 | convertDamage / scalePackets 既有單元測試 | 角色數值依賴、替代順序與循環，實際攻速及暴擊，承受轉傷整合 |
-| 6 戰鬥事件 | game-loop 目前產生事件，CombatEvents 有獨立測試 | 接入 hit/crit/block/kill 等事件及來源訂閱，冷卻、因果、解除、代理、一次結算 |
+| 6 戰鬥事件 | rangerHooks / stepWorld 產出帶 ID、因果、擁有者、目標及時間的施放、嘗試、有效擊中、暴擊、格擋、擊殺、承傷、球及資源事件。狂怒實戰回復 5 點生命、攻速提高 4%，到期消失；格擋無暴擊與獲球。來源解除與遞迴冷卻有斷言 | 九異常事件、代理及多段技能的歸屬覆蓋、逐來源規則解除與跨區驗證 |
 | 7 可重現亂數 | 遊戲支援 ?seed=，combat/area/loot/craft/vendor 五流使用 mulberry32-v1。checkpoint 保存完整狀態，舊檔無欄位仍可讀；試射有獨立流。random-replay.test 由城鎮實際製作、生成 10 群、戰鬥 500 tick，連續與讀檔重播均 6 擊殺、31 金、1 件地面掉落 | 待與九種異常、事件及畫面外休眠一併驗證 |
-| 8 跨系統驗證 | 章節探索 16/16；實際 field/town、瀏覽器首領直接掉落、預置箱、連升、雙指通過 | 完整傷害→異常→擊殺→球→攻速／偷取，轉傷→資源／補償、休眠恢復與重播 |
+| 8 跨系統驗證 | 章節探索 16/16；實際 field/town、瀏覽器首領直接掉落、預置箱、連升、雙指通過 | 新測試驗證深眠 2 秒毒傷凍結、喚醒後首刻剩 0.6 生命，畫面外死亡只入帳一次並在原位置掉落。仍待完整傷害→異常→擊殺→球→攻速／偷取，轉傷→資源／補償整合 |
 
 ## 舊分支處理
 
@@ -19,4 +19,4 @@
 
 ## 接續
 
-從 repo 根目錄執行 `node --test engine/*.test.mjs`、`node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town`、`node scripts/check-exploration-campaign.mjs`。預發布瀏覽器測試應將本機測試站的 index.html 模組指向 ./play.mjs，以測到當前原始碼；正式打包後再測根入口。開發版可使用 ?seed=1437 重現本機起始種子。下一項處理怪群唯一 ID、休眠及真實攻擊事件。所有列仍在驗收中。
+從 repo 根目錄執行 `node --test engine/*.test.mjs`、`node scripts/check-entry-dom.mjs --field`、`node scripts/check-entry-dom.mjs --town`、`node scripts/check-exploration-campaign.mjs`。預發布瀏覽器測試應將本機測試站的 index.html 模組指向 ./play.mjs，以測到當前原始碼；正式打包後再測根入口。開發版可使用 ?seed=1437 重現本機起始種子。接續由 engine/ranger.mjs 的 onImpact 補齊非傷害型異常與事件，再遷移通用轉換與其他詞綴來源。所有列仍在驗收中。

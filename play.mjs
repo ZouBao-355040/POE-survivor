@@ -1,3 +1,4 @@
+import {CombatEvents} from './engine/events.mjs';
 import {gameRandom} from './engine/random.mjs';
 import {strandRoute,strandClose,strandNextObjective} from './engine/twilight-strand.mjs';
 import {itemVisual,itemSlotVisual} from './item-art.mjs';
@@ -65,7 +66,7 @@ function card(g,fn,selected=false,training=false){
  if(!training&&g.experience!==undefined){const xp=document.createElement('small');xp.textContent=(g.level??1)>=gemLevelCap?'已達最高等級':'經驗 '+g.experience+'/'+gemXpRequired(g.level??1);b.append(xp);}
  return b;
 }
-let rng,inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
+let combatEvents,rng,inventory,hooks,state,townItems,guide=false,tab='owned',search='',filter='all';
 let suspendedCampaign=null,returnFromBranch=null,townPortal=null;
 let shopTab='active',shopSearch='',shopCompatible=true,shopShowLocked=false;
 let dir={x:0,y:0},facing={x:1,y:0},manualQueued=null,origin=null,last=performance.now(),acc=0,toastUntil=0;
@@ -122,7 +123,7 @@ function resumeCheckpoint(){
  const saved=startupSave;
  reset(false,saved.rng);
  inventory=saved.inventory;townItems=seedFlasks({...saved.town,individualSockets:true});
- hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state={...state,zone:'town',gateOpen:true,routeIndex:saved.routeIndex,furthestRoute:saved.routeIndex,waypoints:saved.waypoints,quests:saved.quests,ascendancyTrials:normalizeAscendancyTrials([...saved.ascendancyTrials,...localTrialProgress()]),chapterComplete:saved.routeIndex>=actOne.length,
   gold:saved.gold,lastTown:saved.lastTown,kills:saved.kills,progression:saved.progression,bossGearRewards:saved.bossGearRewards,enemies:[]};
  updateEquipment({refill:true});
@@ -176,13 +177,13 @@ function newRunRandom(){
  return gameRandom(seed);
 }
 function reset(askGuide=true,random=newRunRandom()){
- rng=random;
+ rng=random;combatEvents=new CombatEvents();
  returnFromBranch=null;townPortal=null;
  inventory=new GemInventory();
  townItems=newTownServices({starter:true,individualSockets:true,canonical:true});delete townItems.equipped.weapon;craftSelection={item:null,category:'basic',entry:null,family:null};inventory.setLayout(equippedSocketLayout(townItems));modifiers.remove('town-gear');modifiers.remove('talents');guide=false;
  gemEditor.setEnabled(false);packDetail=null;tab='owned';if(panel.open)panel.close();
  if(townDialog.open)townDialog.close();if(guideChoice.open)guideChoice.close();if(gameMenu.open)gameMenu.close();
- clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ clearInput();facing={x:1,y:0};acc=0;shopTab='active';shopSearch='';shopCompatible=true;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state={zone:'beach',strand:{guided:false,weapon:false,exile:false,firstGem:false,support:false},gateOpen:false,routeIndex:0,furthestRoute:0,waypoints:[],quests:{flags:[],claimed:[]},ascendancyTrials:localTrialProgress(),chapterComplete:false,player:{x:0,y:0,speed:4,attackRange:12,life:70,maximumLife:70,mana:58,maximumMana:58,energyShield:0,accuracy:90,evasion:15,defence:{}},
   enemies:openingBeach({guided:true}),lootChests:[],fieldDrops:[],rewardedKills:[],projectiles:[],flasks:starterFlasks(),gold:0,goldDrops:[],pendingLoot:emptyBattleLoot(),time:0,progression:newCampaignProgression(),kills:0};
  updateEquipment({refill:true});
@@ -231,7 +232,7 @@ function startStage(route,{atArrivalWaypoint=false}={}){
  if(!next)return;
  if(state.zone==='town')saveTown();
  if(townDialog.open)townDialog.close();
- returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ returnFromBranch=null;townPortal=null;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state=beginExploration(route,next,{random:rng.area});state.player={...state.player,...(atArrivalWaypoint?state.encounter.waypoint:null),shieldInterruptedAt:0,shieldCharging:false};acc=0;clearInput();$('#toast').textContent='';
 }
 function portalToTown(){
@@ -244,7 +245,7 @@ function resumeTownPortal(){
  if(!townPortal||state.zone!=='town')return;
  saveTown();
  const {area,parent}=townPortal,hub=state;
- townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ townPortal=null;returnFromBranch=parent;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state={...area,paused:false,waypoints:hub.waypoints,quests:hub.quests,ascendancyTrials:hub.ascendancyTrials,
   lastTown:hub.lastTown,furthestRoute:Math.max(hub.furthestRoute??0,area.furthestRoute??0),chapterComplete:hub.chapterComplete,progression:hub.progression,
   gold:hub.gold,kills:hub.kills,pendingLoot:hub.pendingLoot,bossGearRewards:hub.bossGearRewards,
@@ -262,7 +263,7 @@ function visitBranch(){
  const branch=state.encounter?.branch,rules=areaById(branch?.id);
  if(!rules||!enabled()||mapCleared()||!nearArea(branch)||returnFromBranch)return;
  returnFromBranch=state;
- hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state=beginExploration(state,rules,{random:rng.area});
  acc=0;clearInput();notify('進入'+rules.name);
 }
@@ -270,7 +271,7 @@ function leaveBranch(){
  if(!returnFromBranch||state.dead||
    (state.encounter?.phase!=='cleared'&&!nearArea({x:0,y:0})))return;
  const child=state,previous=returnFromBranch,branch=previous.encounter.branch;
- returnFromBranch=null;hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ returnFromBranch=null;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state={...previous,waypoints:child.waypoints,progression:child.progression,quests:child.quests,ascendancyTrials:child.ascendancyTrials,bossGearRewards:child.bossGearRewards,
   pendingLoot:child.pendingLoot,gold:child.gold,kills:child.kills,flasks:child.flasks,
   fields:[],projectiles:[],enemyArrows:[],enemyCasts:[],events:[],skillCooldowns:{},
@@ -376,7 +377,7 @@ $('#town-entry').onclick=enterTown;
 $('#beach-retry').onclick=()=>{
  const next=retryBeach(state);
  if(next===state)return;
- state=next;hooks=rangerHooks({modifiers,inventory,random:rng.combat});acc=0;clearInput();
+ state=next;hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});acc=0;clearInput();
  notify('戰利品已保留。抵達獅眼守望後會自動入帳。');
 };
 $('#return-town').onclick=enterTown;
@@ -581,11 +582,11 @@ function practice(id){
  closeGems();
  if(!state.practice){
   if(state.zone==='town')saveTown();
-  suspendedCampaign={rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
+  suspendedCampaign={combatEvents,rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,
    toast:$('#toast').textContent,toastUntil};
  }
  modifiers=new ModifierStore();enemyModifiers=new ModifierStore();reset(false);
- inventory=new GemInventory();inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);hooks=rangerHooks({modifiers,inventory,random:rng.combat});
+ inventory=new GemInventory();inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);hooks=rangerHooks({modifiers,inventory,combatEvents,random:rng.combat});
  state.practice=true;state.zone='practice';
  for(const candidate of catalog.filter(s=>s.kind==='support'&&compatible(active,s)))inventory.acquire(candidate);
  state.enemies=[{id:'dummy-1',x:6,y:0,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0},
@@ -597,7 +598,7 @@ function leavePractice(){
  if(!state.practice||!suspendedCampaign)return;
  const saved=suspendedCampaign;
  suspendedCampaign=null;
- ({rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
+ ({combatEvents,rng,state,townItems,inventory,hooks,modifiers,enemyModifiers,facing,craftSelection,shopTab,shopSearch,shopCompatible,shopShowLocked,townPortal,returnFromBranch,toastUntil}=saved);
  $('#toast').textContent=saved.toast;
  closeMenu();renderVersion();
 }

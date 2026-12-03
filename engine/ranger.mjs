@@ -1,3 +1,4 @@
+import {CombatEvents} from './events.mjs';
 import {defaultRandom} from './random.mjs';
 import {skillDotRate} from './dot.mjs?v=0.5.34';
 import {poisonApplication} from './poison.mjs?v=0.5.29';
@@ -34,8 +35,18 @@ export const trainingWeaponFor=g=>Object.keys(trainingWeapons).find(w=>g?.weapon
 const colorFor={physical:'#efdfc5',fire:'#ff995a',ice:'#8bdefe',lightning:'#dad3ff',chaos:'#afda74'};
 const colorForSkill=g=>g.tags.includes('fire')?colorFor.fire:g.tags.includes('cold')?colorFor.ice:g.tags.includes('lightning')?colorFor.lightning:g.tags.includes('chaos')?colorFor.chaos:colorFor.physical;
 
-export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(crudeBow),active=burningArrow,supports=[momentumSupport],momentum=new Momentum(),inventory}){
- const charges=new Charges();
+export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new CombatEvents(),weapon=weaponStats(crudeBow),active=burningArrow,supports=[momentumSupport],momentum=new Momentum(),inventory}){
+ modifiers.remove('charges');
+ const charges=new Charges(({type,count,previous},snapshot)=>{
+  const effects=chargeEffects(snapshot);
+  modifiers.replace('charges',[
+   {stat:'attackSpeed',kind:'increased',value:effects.increasedAttackSpeed},
+   {stat:'castSpeed',kind:'increased',value:effects.increasedCastSpeed},
+   {stat:'criticalChance',kind:'increased',value:effects.increasedCriticalChance},
+   {stat:'damage',kind:'more',value:effects.moreDamage-1}
+  ].filter(m=>m.value));
+  combatEvents.emit(count>previous?'onChargeGain':'onChargeLoss','player',{charge:type,count,previous});
+ });
  const runtimes=new Map();
  let souls=60,soulBlockedUntil=0,walked=0,phantasmAt=-Infinity;
  const addSouls=(count,time)=>{if(time>=soulBlockedUntil)souls=Math.min(60,souls+count);};
@@ -57,6 +68,24 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
  }
  const recentSpells=new Map(),overloadUntil=new Map();
  const elements=['fire','cold','lightning'];
+ // Hooks are replaced when an area or loadout runtime is rebuilt.
+ combatEvents.removeSource('ranger');
+ const listen=(type,fn)=>combatEvents.on(type,fn,{source:'ranger'});
+ listen('onHit',(event,ctx)=>{
+  if(!ctx?.projectile)return;
+  const {player,projectile,result,time}=ctx;
+  recordFlaskHit(player,projectile,time);
+  recoverOnAttackHit(player,projectile);
+  addHitLeech(player,projectile,result,modifiers);
+  if(projectile.skill.active?.charges==='frenzy'&&!projectile.returning)
+   charges.gain('frenzy',time);
+ });
+ listen('onCrit',(event,ctx)=>{
+  if(ctx?.projectile&&ctx.player.rules?.elementalOverload)overloadUntil.set(event.skill,ctx.time+8);
+ });
+ listen('onKill',(event,ctx)=>{
+  if(ctx?.chargeOnKill==='power')charges.gain('power',ctx.time);
+ });
  function authorizedDamage(p,player){
   return !player.rules?.ancestralBond||['totem','trap','mine','minion'].some(tag=>p.skill.context?.tags?.includes(tag));
  }
@@ -83,7 +112,7 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
   const support=ps.override===undefined?(base+ps.flat)*ps.multipliers.reduce((a,b)=>a*b,1)*skill.increasedProjectileSpeed:0;
   return Math.max(.001,(modifiers.calculate(base,'projectileSpeed',skill.context)+support)*(skill.projectileSpeedMultiplier??1));
  }
- return {momentum,charges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
+ return {combatEvents,momentum,charges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
   const linked=cast?cast.linked:inventory?.current();
   let chosen=inventory?(linked?.active??basicBowAttack):active;
   const ctx={conditions:{fullLife:player.life>=player.maximumLife*(player.rules?.fullLifeThreshold??1)},maximumLife:player.maximumLife,maximumMana:player.maximumMana,maximumEnergyShield:player.maximumEnergyShield};
@@ -93,6 +122,7 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
    const payment=paySkillCost(player,chosen.cost);
    if(!payment.paid)return null;
    const power=enemies.filter(e=>e.life>0&&distance(player,e)<=6).reduce((n,e)=>n+(e.boss||e.rarity==='unique'?20:e.rarity==='rare'?10:e.rarity==='magic'?2:1),0);
+   combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:chosen.tags,target:target?.id});
    if(power>=5)charges.gain('endurance',time,Math.floor(power/5));
    return {player:{...payment.state,warcryUntil:time+2.5,warcryRegen:Math.min(5,Math.floor(power/5))*.02},projectiles:[],skill:chosen.id,cooldown:8,visual:{kind:'warcry',element:'warcry',dx:1,dy:0}};
   }
@@ -128,6 +158,7 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
    chosen={...chosen,baseAddedDamage};
   }
   const attackContext=chosen.tags.includes('attack')?{...ctx,tags:[weaponType.toLowerCase().replaceAll(' ','-')]}:ctx;
+  const c=charges.snapshot(time);
   let skill=compileAttack(chosen,equipped,skillSupports,modifiers,random,attackContext);
   const ballista=skill.deploy==='totem'&&skill.source==='attack'&&skill.context.tags.includes('bow');
   const group=ballista?'ballista':skill.deploy==='totem'?'totem':null;
@@ -164,14 +195,13 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
   const maxFlight=chosen.fixedProjectileRange??speed*duration;
   const range=Math.min(chosen.aimRange||skill.nova?distance(player,target):Infinity,maxFlight);
   const inc=skill.linkedSupports.includes('momentum')?momentum.use(time):0;
-  const c=charges.snapshot(time),charge=chargeEffects(c);
   for(const [id,expired] of recentSpells)if(expired<=time)recentSpells.delete(id);
   const recent=skill.source==='spell'?recentSpells.size*modifiers.calculate(0,'castPerRecentSpell',skill.context):0;
   if(skill.source==='spell'&&(chosen.castTime??1)>0)recentSpells.set(runtimeId,time+4);
-  const rate=(skill.attacksPerSecond+(inc+recent+(skill.source==='spell'?charge.increasedCastSpeed:charge.increasedAttackSpeed))*skill.attackSpeedPerIncrease)*
+  const rate=(skill.attacksPerSecond+(inc+recent)*skill.attackSpeedPerIncrease)*
    (chosen.charges==='frenzy'?1+.05*c.frenzy:1);
-  skill={...skill,damageMultiplier:skill.damageMultiplier*charge.moreDamage*(chosen.charges==='frenzy'?1+.05*c.frenzy:1),
-   criticalChance:Math.min(1,skill.criticalChance*(1+charge.increasedCriticalChance)*(chosen.charges==='power'?1+.10*c.power:1)),
+  skill={...skill,damageMultiplier:skill.damageMultiplier*(chosen.charges==='frenzy'?1+.05*c.frenzy:1),
+   criticalChance:Math.min(1,skill.criticalChance*(chosen.charges==='power'?1+.10*c.power:1)),
    criticalMultiplier:skill.criticalMultiplier+(chosen.charges==='power'?.20*c.power:0)};
   if(skill.pinpoint){skill=skillDamage(skill,.81*(1+.20*runtime.intensity));runtime.intensity=Math.min(3,runtime.intensity+1);}
   if(skill.ironGrip)skill={...skill,physicalChaosMultiplier:skill.physicalChaosMultiplier*(1+(player.strength??20)*.002)};
@@ -187,7 +217,8 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
   const seals=skill.unleash?Math.min(skill.unleash,Math.max(0,Math.floor((time-runtime.lastSealAt)/skill.unleashPeriod))):0;
   if(seals>0)runtime.lastSealAt=seals===skill.unleash?time:runtime.lastSealAt+seals*skill.unleashPeriod;
   const a=bearing(player,target);
-  const template={x:player.x,y:player.y,dx:Math.cos(a),dy:Math.sin(a),speed,remainingRange:range,
+  const castEvent=combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:skill.context.tags,target:target.id});
+  const template={castId:castEvent.id,x:player.x,y:player.y,dx:Math.cos(a),dy:Math.sin(a),speed,remainingRange:range,
    pierce:skill.pierce,fork:skill.fork,chain:skill.chain,split:skill.split,canReturn:skill.canReturn,
    skill,leechProxy:skill.deploy&&['totem','trap','mine'].includes(skill.deploy)?skill.deploy:undefined,attacker:{accuracy:player.accuracy,maximumLife:player.maximumLife,life:player.life,rules:player.rules},rolls:rolls(),color:colorForSkill(chosen),noCollision:chosen.noCollision,
    pulseEvery:chosen.pulseEvery,pulseRadius:chosen.pulseRadius,extraForkChance:skill.extraForkChance,forkRoll:random(),burst:chosen.burst,bounces:chosen.bounce?skill.chain:0,age:0,
@@ -299,16 +330,27 @@ export function rangerHooks({modifiers,random=defaultRandom,weapon=weaponStats(c
   const exposure=target.exposureUntil>time?{...target.defence?.resistances,...Object.fromEntries(elements.map(type=>[type,(target.defence?.resistances?.[type]??0)-(target.exposed?.includes(type)?.25:0)]))}:undefined;
   const result=resolveAttackImpact({attacker:{...p.attacker,accuracy:player.accuracy,baseAccuracy:player.baseAccuracy,increasedAccuracy:player.increasedAccuracy,maximumLife:player.maximumLife,life:player.life,rules:p.leechProxy==='minion'?{...player.rules,perfectAgony:false}:player.rules},target:{...target,combatResistances:exposure},skill:s,modifiers,rolls:p.rolls,combatTime:time});
   let t=result.target;delete t.combatResistances;
-  if(!result.hit.hit||result.mitigation?.blocked)return t;
-  recordFlaskHit(player,p,time);
-  recoverOnAttackHit(player,p);
-  addHitLeech(player,p,result,modifiers);
-  if(player.rules?.elementalOverload&&result.hit.critical)overloadUntil.set(p.skill.id,time+8);
+  const source=p.leechProxy??'player';
+  const payload={owner:'player',target:target.id,skill:s.id,tags:s.context?.tags,
+   parentId:p.castId,rootId:p.castId,damage:result.mitigation?.total??0};
+  const attempt=combatEvents.emit('onAttackAttempt',source,payload);
+  const cause={...payload,parentId:attempt.id,rootId:attempt.rootId};
+  if(!result.hit.hit)return t;
+  if(result.mitigation?.blocked){
+   const block=combatEvents.emit('onBlock',target.id,{...cause,target:source,owner:target.id});
+   if(result.mitigation.total>0)combatEvents.emit('onDamageTaken',target.id,{...cause,target:source,owner:target.id,parentId:block.id});
+   return t;
+  }
+  const ctx={player,projectile:p,result,time};
+  const hitEvent=combatEvents.emit('onHit',source,cause,ctx);
+  t={...t,lastHitEvent:hitEvent.id,lastHitRoot:hitEvent.rootId,lastHitSkill:s.id,lastHitSource:source};
+  const child={...cause,parentId:hitEvent.id};
+  if(result.hit.critical)combatEvents.emit('onCrit',source,child,ctx);
+  if(result.mitigation.total>0)combatEvents.emit('onDamageTaken',target.id,{...child,owner:target.id,target:source});
   if(player.rules?.elementalEquilibrium&&elements.some(type=>result.damage?.[type]>0))
    t={...t,exposed:elements.filter(type=>!(result.damage?.[type]>0)),exposureUntil:time+4};
   if(active.cull&&t.life>0&&t.life<=t.maximumLife*.1)t={...t,life:0};
-  if(active.charges==='frenzy'&&!p.returning)charges.gain('frenzy',time);
-  if(active.charges==='power'&&t.life<=0)charges.gain('power',time);
+  if(t.life<=0)t.chargeOnKill=active.charges;
   const added=(type,rate,duration,key,stack=false)=>{
    if(!(rate>0))return;
    t={...t,dots:[...(t.dots??[]).filter(x=>stack||x.key!==key),{type,key,rate,start:time,end:time+duration}]};
