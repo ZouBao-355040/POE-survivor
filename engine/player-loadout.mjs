@@ -3,7 +3,7 @@ import {activeEquipment} from './equipment-bases.mjs';
 import {blockStats} from './defence.mjs?v=0.5.21';
 import {equippedStats} from './town-services.mjs?v=0.5.35';
 import {selectedPassives} from './passive-tree.mjs?v=0.5.35';
-import {classAttributes,resolveCharacterClass} from './character.mjs?v=0.5.10';
+import {classAttributes,resolveCharacterClass,levelBaseStats,attributeBonuses} from './character.mjs?v=0.5.10';
 import {combatRecoveryResources} from './combat-recovery.mjs?v=0.5.18';
 import {resourceKeystones} from './keystones.mjs?v=0.5.18';
 
@@ -23,6 +23,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
  const core={strength:str+sum('strength'),dexterity:dex+sum('dexterity'),intelligence:int+sum('intelligence')};
  const activeTown=activeEquipment(town,core,progression?.level??1),gear=equippedStats(activeTown);
  const strength=core.strength+gear.strength,dexterity=core.dexterity+gear.dexterity,intelligence=core.intelligence+gear.intelligence;
+ const base=levelBaseStats(progression?.level??1),attributes=attributeBonuses({strength,dexterity,intelligence});
  const lifeAffix=town.gear.find(i=>i.id===activeTown.equipped.body)?.affixes?.some(a=>a.key==='life');
  const passiveMods=mods.filter(m=>!baseline.includes(m.stat)&&!/^res:|^maxres:|^recover|^recoup/.test(m.stat)).map(m=>{
   const [stat,...tags]=m.stat.split(':');return {...m,stat,tags};
@@ -31,7 +32,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
  // Totem Damage is a source modifier, including the deployed skill's native damage over time.
  for(const m of passiveMods.filter(x=>x.stat==='damage'&&x.tags.join(':')==='totem'))
   passiveMods.push({...m,stat:'nativeTotemDamage'});
- const strengthDamage=Math.floor(strength/5)*.01;
+ const strengthDamage=attributes.meleePhysicalIncrease;
  plus('physicalDamage',strengthDamage,['attack','melee']);
  if(keys.has('ironGrip'))plus('physicalDamage',strengthDamage,['attack','projectile']);
  if(keys.has('ironWill'))plus('damage',strengthDamage,['spell']);
@@ -50,13 +51,13 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
   {stat:'criticalMultiplier',kind:'flat',value:gear.criticalMultiplier,tags:[]}
  ].filter(m=>m.value));
  modifiers.replace('talents',passiveMods);
- const life=Math.round((70+gear.life+sum('life')+Math.floor(strength/2)-7)*(1+up('life')+(lifeAffix?0:sum('lifeWithoutBodyLife')))*(sum('sixLifeMasteries')&&lifeMasteries>=6?1.1:1));
- const resource=resourceKeystones({maximumLife:life,maximumMana:Math.round((58+gear.mana+sum('mana')+Math.floor(intelligence/2)-7)*(1+up('mana'))),
-  maximumEnergyShield:Math.round((gear.energyShield+sum('es'))*(1+up('es')+Math.floor(intelligence/10)*.02))},keys);
+ const life=Math.round((base.life+gear.life+sum('life')+attributes.life)*(1+up('life')+(lifeAffix?0:sum('lifeWithoutBodyLife')))*(sum('sixLifeMasteries')&&lifeMasteries>=6?1.1:1));
+ const resource=resourceKeystones({maximumLife:life,maximumMana:Math.round((base.mana+gear.mana+sum('mana')+attributes.mana)*(1+up('mana'))),
+  maximumEnergyShield:Math.round((gear.energyShield+sum('es'))*(1+up('es')+attributes.energyShieldIncrease))},keys);
  const {maximumLife,maximumMana,maximumEnergyShield}=resource.stats;
- const baseAccuracy=90+gear.accuracy+sum('accuracy')+2*(dexterity-32),increasedAccuracy=up('accuracy')+gear.accuracyPercent;
+ const baseAccuracy=base.accuracy+gear.accuracy+sum('accuracy')+attributes.accuracy,increasedAccuracy=up('accuracy')+gear.accuracyPercent;
  const accuracy=Math.round(baseAccuracy*(1+increasedAccuracy));
- const evasion=Math.round((15+gear.evasion+sum('evasion'))*(1+up('evasion')+(!keys.has('ironReflexes')&&!keys.has('magebane')?(dexterity-32)*.002:-32*.002)));
+ const evasion=Math.round((15+gear.evasion+sum('evasion'))*(1+up('evasion')+(!keys.has('ironReflexes')&&!keys.has('magebane')?attributes.evasionIncrease:0)));
  const armour=Math.round((gear.armour+sum('armour'))*(1+up('armour')))+(keys.has('ironReflexes')?evasion:0);
  const resistances={},maximumResistances={};
  for(const type of ['fire','cold','lightning','chaos']){
