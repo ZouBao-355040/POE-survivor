@@ -20,17 +20,17 @@ function fixture(){
  inventory.setMode('fireball','auto');inventory.setMode('burning-arrow','manual');
  inventory.grantExperience(72,9);
  transferGem(town,inventory,'split-arrow',true);
- const state={zone:'town',routeIndex:3,gold:20,kills:35,bossGearRewards:{coast:true},progression:allocate({level:4,characterClass:'Ranger',passivePoints:3,experience:7,pendingChoices:1},39821)};
- return {state,town,inventory,choices:['改造石','富豪石','點金石']};
+ const state={zone:'town',routeIndex:3,gold:20,kills:35,bossGearRewards:{coast:true},progression:allocate({level:4,characterClass:'Ranger',passivePoints:3,experience:7},39821)};
+ return {state,town,inventory};
 }
 const build='0.5.25';
-test('round-trip safely restores gear, BigInt currency, selected rewards, talents and functional gem bindings',()=>{
+test('round-trip safely restores gear, BigInt currency, talents and functional gem bindings',()=>{
  const source=fixture(),raw=encodeCheckpoint(source,build);
  assert.ok(!raw.includes('baseSpellDamage')&&!raw.includes('board'));
  const restored=decodeCheckpoint(raw,build);
  assert.equal(restored.status,'ready');
  assert.deepEqual(restored.town,source.town);
- assert.deepEqual(restored.choices,source.choices);
+ assert.equal(restored.choices,undefined);
  assert.deepEqual(restored.progression,source.state.progression);
  assert.deepEqual(restored.bossGearRewards,{coast:true});
  assert.equal(restored.routeIndex,3);assert.equal(restored.gold,20);
@@ -39,6 +39,21 @@ test('round-trip safely restores gear, BigInt currency, selected rewards, talent
  assert.equal(restored.inventory.castPlan().auto[0].active.id,'fireball');
  assert.ok(restored.inventory.board.groups.weapon[0].level>1);
  assert.equal(decodeCheckpoint(raw,'0.5.26').status,'ready');
+});
+
+test('loading a pending legacy reward twice preserves wallet, talents, gear and progression',()=>{
+ const source=fixture(),legacy=JSON.parse(encodeCheckpoint(source,'0.5.39'));
+ legacy.progression.pendingChoices=2;legacy.choices=['改造石','富豪石','點金石'];
+ let raw=JSON.stringify(legacy);
+ for(let i=0;i<2;i++){
+  const saved=decodeCheckpoint(raw,'0.5.40');
+  assert.equal(saved.status,'ready');
+  assert.deepEqual(saved.progression,source.state.progression);
+  assert.deepEqual(saved.town,source.town);
+  assert.equal(saved.inventory.manual,source.inventory.manual);
+  raw=encodeCheckpoint({state:{...source.state,progression:saved.progression},town:saved.town,inventory:saved.inventory},'0.5.40');
+  assert.ok(!raw.includes('pendingChoices')&&!raw.includes('"choices"'));
+ }
 });
 
 test('corrupt, future builds, invalid professions/gear/socket bindings do not produce a checkpoint',()=>{

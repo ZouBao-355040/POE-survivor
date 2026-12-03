@@ -20,7 +20,7 @@ import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,t
 import {grantExperience} from './progression.mjs';
 export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRadius=12,enemyStats,random=Math.random,onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
- if(state.paused||state.dead||state.progression?.pendingChoices>0)return {...state,events:[]};
+ if(state.paused||state.dead)return {...state,events:[]};
  let flasks=state.flasks;
  let player={...state.player},enemies=state.enemies.map(e=>({...e})),projectiles=[],events=[];
  let time=state.time??0,nextSpawn=state.nextSpawn??0,nextId=state.nextId??0;
@@ -223,7 +223,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},spawnInterval=2,spawnRad
  }else delete player.pendingLifeFlaskCharges;
  let wallet={};
  if(economy&&player.life>0){
-  const collected=collectGold(player,state.goldDrops??[],dropped,{all:progression?.pendingChoices>0});
+  const collected=collectGold(player,state.goldDrops??[],dropped,{all:progression?.level>(state.progression?.level??1)});
   wallet={gold:state.gold+collected.amount,goldDrops:collected.remaining};
   if(collected.amount>0)events.push({type:'gold',amount:collected.amount});
  }

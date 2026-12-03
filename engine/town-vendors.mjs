@@ -43,7 +43,7 @@ export function vendorOffers(town,npc){
  });
 }
 export function buyVendorOffer(town,state,npc,offerId,stockLevel,inventory){
- if(state.zone!=='town'||state.progression.pendingChoices>0||stockLevel!==state.progression.level||
+ if(state.zone!=='town'||stockLevel!==state.progression.level||
   town.vendorStock?.level!==stockLevel)return null;
  const offer=vendorOffers(town,npc).find(x=>x.id===offerId);
  if(!offer||offer.sold||state.gold<offer.price||

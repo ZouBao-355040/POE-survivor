@@ -36,14 +36,13 @@ const savedGear=g=>({
  affixes:g.affixes?.map(a=>({key:a.key,side:a.side,value:a.value,tier:a.tier}))
 });
 const savedGem=g=>({id:g.id,level:g.level,experience:g.experience});
-export function encodeCheckpoint({state,town,inventory,choices},build){
+export function encodeCheckpoint({state,town,inventory},build){
  only(state.zone==='town','Not a town checkpoint');
  const p=state.progression;
  return JSON.stringify({schema,build,lastTown:normalizeLastTown(state.lastTown),routeIndex:furthestRouteIndex(state),waypoints:unlockedWaypointIds(state.waypoints),ascendancyTrials:normalizeAscendancyTrials(state.ascendancyTrials),gold:state.gold,kills:state.kills??0,
   killLoot:[...actOne,...sideAreas].filter(a=>own(state.bossGearRewards??{},a.id)).map(a=>a.id),quests:normalizeQuests(state.quests),
-  progression:{level:p.level??1,experience:p.experience??0,passivePoints:p.passivePoints??0,pendingChoices:p.pendingChoices??0,
+  progression:{level:p.level??1,experience:p.experience??0,passivePoints:p.passivePoints??0,
    characterClass:p.characterClass??'Ranger',talents:p.talents??[],masteries:p.masteries??{},refundPoints:p.refundPoints??0},
-  choices:choices??null,
   town:{...(town.flaskBelt?{flaskBelt:true}:{}),...(town.individualSockets?{individualSockets:true}:{}),gear:town.gear.map(savedGear),storedGear:town.storedGear.map(savedGear),vendorStock:town.vendorStock,carriedOrbs:town.carriedOrbs,equipped:town.equipped,nextItem:town.nextItem,
    orbs:Object.fromEntries(currencies.map(c=>[c,String(own(town.storedOrbs,c)?town.storedOrbs[c]:0)])),
    gems:[...town.storedGems.values()].map(savedGem)},
@@ -65,8 +64,8 @@ export function decodeCheckpoint(raw,runningBuild){
 
   const p=s.progression;
   only(record(p)&&p.characterClass==='Ranger'&&integer(p.level,1,1000)&&integer(p.experience)&&integer(p.passivePoints,0,p.level-1+questPassivePoints(quests))&&integer(p.refundPoints??0,0,questRefundPoints(quests))
-   &&integer(p.pendingChoices,0,p.level-1)&&Array.isArray(p.talents)&&record(p.masteries));
-  let progression={level:p.level,experience:p.experience,passivePoints:p.passivePoints,pendingChoices:p.pendingChoices,characterClass:'Ranger',...(p.refundPoints?{refundPoints:p.refundPoints}:{})};
+   &&Array.isArray(p.talents)&&record(p.masteries));
+  let progression={level:p.level,experience:p.experience,passivePoints:p.passivePoints,characterClass:'Ranger',...(p.refundPoints?{refundPoints:p.refundPoints}:{})};
   for(const id of p.talents){
    only(typeof id==='string'&&/^\d+$/.test(id));
    const n=nodes.get(Number(id));
@@ -74,7 +73,6 @@ export function decodeCheckpoint(raw,runningBuild){
    progression=allocate(progression,id,p.masteries[id]);
   }
   only(Object.keys(progression.masteries??{}).length===Object.keys(p.masteries).length);
-  only(s.choices===null||p.pendingChoices>0&&Array.isArray(s.choices)&&new Set(s.choices).size===3&&s.choices.length===3&&s.choices.every(c=>currencies.includes(c)));
   const t=s.town;
   only(record(t)&&record(t.equipped)&&record(t.orbs)&&integer(t.nextItem,1)&&Array.isArray(t.gear)&&Array.isArray(t.storedGear));
   const ids=new Set();
@@ -141,7 +139,7 @@ export function decodeCheckpoint(raw,runningBuild){
   for(const id of i.auto)inventory.setMode(id,'auto');
   if(i.manual!==null)inventory.setMode(i.manual,'manual');
   if(i.selected!==null)inventory.select(i.selected);else inventory.selected=null;
-  return {status:'ready',raw,town,inventory,lastTown:normalizeLastTown(s.lastTown),choices:s.choices,routeIndex:s.routeIndex,waypoints,quests,ascendancyTrials:normalizeAscendancyTrials(s.ascendancyTrials),gold:s.gold,kills:s.kills,
+  return {status:'ready',raw,town,inventory,lastTown:normalizeLastTown(s.lastTown),routeIndex:s.routeIndex,waypoints,quests,ascendancyTrials:normalizeAscendancyTrials(s.ascendancyTrials),gold:s.gold,kills:s.kills,
    bossGearRewards:Object.fromEntries(s.killLoot.map(id=>[id,true])),progression};
  }catch{return {status:'invalid'};}
 }

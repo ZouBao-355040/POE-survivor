@@ -14,7 +14,7 @@ import {applyLoadout,equipmentCore} from '../engine/player-loadout.mjs';
 import {GemInventory} from '../engine/gem-inventory.mjs';
 import {gemById} from '../engine/projectile-catalog.mjs';
 import {starterFlasks} from '../engine/flasks.mjs';
-import {grantExperience,resolveLevelChoice} from '../engine/progression.mjs';
+import {grantExperience} from '../engine/progression.mjs';
 import {allocate,points,tracePath} from '../engine/passive-tree.mjs';
 const seed=n=>()=>((n=Math.imul(n,1664525)+1013904223|0)>>>0)/4294967296;
 const random=seed(1437),lootRandom=seed(1737),xpCost=l=>24+l*13;
@@ -31,7 +31,7 @@ const rows=[];
 function settle(){
  const batch=claimBattleLoot(town,state.gold,state.pendingLoot,lootRandom);
  town=batch.town;state={...state,zone:'town',gold:batch.gold,pendingLoot:batch.pending};
- while(state.progression.pendingChoices)state.progression=resolveLevelChoice(state.progression);
+
  for(const q of actOneQuests)if(questState(state.quests,q.id)==='ready'){
   state=turnInQuest(state,q.id,q.npc).state;
   if(q.flask){
@@ -89,7 +89,7 @@ function run(area=null){
  let shots=0,kills=0,lowest=state.player.life;
  const hooks=rangerHooks({modifiers,inventory,random});
  for(let i=0;i<13500&&!state.dead&&(area?state.encounter.phase!=='cleared':!canEnterTown(state));i++){
-  while(state.progression.pendingChoices)state.progression=resolveLevelChoice(state.progression);
+
   const p=state.player,e=state.encounter;
   const foe=state.enemies.filter(x=>x.life>0&&(!x.retreating||e?.fullClear)).sort((a,b)=>distance(p,a)-distance(p,b))[0];
   let objective=area?(e.questItem&&!e.questItem.taken?e.questItem:

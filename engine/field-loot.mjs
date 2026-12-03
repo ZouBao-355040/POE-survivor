@@ -74,7 +74,7 @@ export function placeFieldEntries(state,point,entries){
   ({...entry,x,y,floorId:next+i}))]};
 }
 export function nearbyFieldDrops(state,radius=2.45){
- if(state.dead||state.practice||state.progression?.pendingChoices>0)return [];
+ if(state.dead||state.practice)return [];
  const dist=d=>Math.hypot(d.x-state.player.x,d.y-state.player.y);
  return (state.fieldDrops??[]).filter(d=>dist(d)<=radius).sort((a,b)=>dist(a)-dist(b)||a.floorId-b.floorId);
 }

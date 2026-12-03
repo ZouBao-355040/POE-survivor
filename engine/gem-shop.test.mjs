@@ -25,7 +25,7 @@ test('shop guards the balance, ownership and town-only access',()=>{
  assert.throws(()=>purchaseGem({...context,inTown:false},split.id),/商店尚未開放/);
  assert.equal(gemPrice({kind:'active',tags:['vaal']}),6);
 });
-test('gold drops exist on the ground, collect near the player, and sweep before a level shop',()=>{
+test('gold drops exist on the ground, collect near the player, and sweep on level-up',()=>{
  const player={x:0,y:0,speed:1,life:100,maximumLife:100,mana:100,maximumMana:100};
  const far={id:'far',x:9,y:0,life:0,experienceReward:1};
  const state={player,gold:0,goldDrops:[],enemies:[far],projectiles:[]};
@@ -35,7 +35,7 @@ test('gold drops exist on the ground, collect near the player, and sweep before 
  const close=collectGold({x:8,y:0},first.goldDrops,[]);
  assert.equal(close.amount,1);
  const second=stepWorld({...first,enemies:[far]},.02,{experienceRequired:()=>2});
- assert.equal(second.progression.pendingChoices,1);
+ assert.equal(second.progression.passivePoints,1);
  assert.equal(second.gold,2);
  assert.deepEqual(second.goldDrops,[]);
  assert.equal(stepWorld(second,.02).gold,2);

@@ -109,13 +109,12 @@ test('deadline forces one boss at the hard cap without granting a phantom kill o
  assert.equal(s.encounter.phase,'cleared');assert.equal(s.enemies.length,1);
  assert.equal(s.gold,10);assert.deepEqual(stepTrial(s,.02,rng),{...s,events:[]});
 });
-test('deadline wins a same-tick final kill and the reward pauses the encounter',()=>{
+test('deadline wins a same-tick final kill even with a legacy pending-choice field',()=>{
  let s=trialStart({duration:1,packs:1,packSize:1,maxActive:2,refillAt:1});
  s=stepTrial(s,.02,rng);
  s=withKills({...s,time:.99},1);
  const shop={...s,progression:{...s.progression,pendingChoices:1}};
- assert.deepEqual(stepTrial(shop,.02,rng),{...shop,events:[]});
- s=stepTrial(s,.02,rng);
+ s=stepTrial(shop,.02,rng);
  assert.equal(s.encounter.bossReason,'time');
  assert.equal(s.enemies.filter(e=>e.boss).length,1);
 });
