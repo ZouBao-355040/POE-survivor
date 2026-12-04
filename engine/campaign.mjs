@@ -1,7 +1,9 @@
+import {constrainField,fieldCamera} from './field-space.mjs';
+import {coastPoint} from './coast-layout.mjs';
 import {ModifierStore} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
-import {coastCameraTarget,coastTier,resumeEnemy,recordCoastExploration,coastLandmarks,coastPacks,inCoastArena,slideOnCoast} from './coast-layout.mjs';
-import {strandRoute,positionOnStrand} from './twilight-strand.mjs';
+import {coastCameraTarget,coastTier,recordCoastExploration,coastLandmarks,coastPacks,inCoastArena} from './coast-layout.mjs';
+import {strandRoute} from './twilight-strand.mjs';
 import {newSpikeTrial,settleSpikes,trialLength} from './ascendancy-trial.mjs';
 import {regionalEnemy,openingLevel} from './monster-level.mjs';
 import {starterFlasks} from './flasks.mjs?v=0.5.35';
@@ -38,8 +40,8 @@ function clearTransientRecovery(player={}){
 }
 export function retryBeach(state){
  if(state.zone!=='beach'||!state.dead)return state;
- const survivors=new Set(state.enemies.filter(e=>e.life>0).map(e=>e.id));
- return {...state,dead:false,paused:false,combatVisual:undefined,time:0,cooldown:0,skillCooldowns:{},
+ const survivors=new Set([...state.enemies,...(state.fieldSleeping??[])].filter(e=>e.life>0).map(e=>e.id));
+ return {...state,fieldSleeping:[],fieldCamera:null,dead:false,paused:false,combatVisual:undefined,time:0,cooldown:0,skillCooldowns:{},
   enemies:openingBeach().filter(e=>survivors.has(e.id)),projectiles:[],fields:[],enemyCasts:[],enemyArrows:[],events:[],
   flasks:starterFlasks(),player:{...clearTransientRecovery(state.player),x:0,y:0,life:state.player.maximumLife,
    mana:state.player.maximumMana,energyShield:state.player.maximumEnergyShield??0}};
@@ -49,26 +51,33 @@ export function canEnterTown(state){
 }
 export function stepBeach(state,dt,options){
  if(state.zone!=='beach'||state.paused||state.dead)return state;
+ const tutorialBlocked=!!state.strand?.guided&&!options?.starterSkillReady;
+ if(tutorialBlocked&&state.player.x>strandRoute.tutorialEdge)state={...state,
+  player:{...state.player,...constrainField(state,state.player,{x:strandRoute.tutorialEdge,y:state.player.y})}};
  const next=stepWorld(state,dt,{...options,enemyStats:null,
+  constrain:(from,to,radius)=>constrainField(state,from,to,radius,{tutorialBlocked:from===state.player&&tutorialBlocked}),
   // Bank opening-beach experience until the first town entry.
   experienceRequired:null});
+ // Beach callers retain the full roster. Inactive entries carry their sleep timestamp
+ // and stepWorld partitions them before any simulation or combat query.
+ next.enemies.push(...next.fieldSleeping);
+ next.fieldSleeping=[];
  const opened=next.events.some(e=>e.type==='kill'&&e.target===hillockId);
  if(!opened&&state.strand){
-  const hillock=next.enemies.find(e=>e.id===hillockId&&!e.enraged&&e.life>0&&e.life<=e.maximumLife/2);
+  const hillock=next.enemies.find(e=>e.id===hillockId&&(e.sleepSince===undefined||e.sleepSince===(state.time??0))&&!e.enraged&&e.life>0&&e.life<=e.maximumLife/2);
   if(hillock){
    next.enemies=next.enemies.map(e=>e===hillock?{...e,enraged:true,life:e.maximumLife,attackRange:1.5,
     attack:{...e.attack,baseDamage:{physical:14},attacksPerSecond:.66}}:e);
    next.events.push({type:'boss-phase',name:'西拉克拔出胸口的劍'});
   }
  }
- const {x,y}=positionOnStrand(next.player,{tutorialBlocked:!!state.strand?.guided&&!options?.starterSkillReady});
  let gold=next.gold,goldDrops=next.goldDrops;
  if(opened){
   gold+=(goldDrops??[]).reduce((sum,d)=>sum+d.amount,0);goldDrops=[];
  }
  // Keep tutorial XP earned so the town is not a progression reset.
  const beachXP=(state.beachXP??0)+next.events.filter(e=>e.type==='kill').reduce((sum,e)=>sum+(e.characterExperience??e.experience??0),0);
- return {...next,player:{...next.player,x,y},gold,goldDrops,gateOpen:!!(state.gateOpen||opened),beachXP};
+ return {...next,gold,goldDrops,gateOpen:!!(state.gateOpen||opened),beachXP};
 }
 
 export const coastRules=actOne[0];
@@ -87,7 +96,7 @@ export function beginTrial(state,rules=coastRules,mapMods){
  const refillAt=rules.refillAt??Math.floor(maxActive/2);
  if(!Number.isSafeInteger(maxActive)||maxActive<1||!Number.isSafeInteger(refillAt)||refillAt<0||refillAt>=maxActive)
   throw new RangeError('Active ceiling must exceed the non-negative refill line');
- return {...state,zone:'trial',fieldExploration:undefined,time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
+ return {...state,zone:'trial',fieldSleeping:[],fieldCamera:null,fieldExploration:undefined,time:0,nextSpawn:0,cooldown:0,skillCooldowns:{},dead:false,
   paused:false,combatVisual:undefined,lootChests:[],rewardedKills:[],fieldDrops:[],nextDropId:0,projectiles:[],enemies:[],fields:[],enemyCasts:[],enemyArrows:[],goldDrops:[],events:[],
   player:{...clearTransientRecovery(state.player),x:0,y:0},encounter:{...budget,generated:0,arrivals:0,
    duration:rules.duration,maxActive,refillAt,phase:'waves',bossReason:null,heldEnemy:null,
@@ -197,7 +206,8 @@ export function beginExploration(state,rules=coastRules,mapMods){
    return {...enemy,rarity:kind,maximumLife,life:maximumLife,packId:group,...(kind==='rare'?{hasteAura:true}:{})};
   })};
  });
- return {...next,encounter:{...e,mode:'exploration',phase:'explore',packs,endX,areaLevel:rules.areaLevel??null,waypoint:rules.waypoint?{x:4,y:2.5}:null,
+ const lootChests=coast?[[[25,60],'點金石'],[[29,31],'富豪石'],[[43,14],'點金石']].map(([tile,orb])=>({...coastPoint(tile),orb})):next.lootChests;
+ return {...next,lootChests,encounter:{...e,mode:'exploration',phase:'explore',packs,endX,areaLevel:rules.areaLevel??null,waypoint:rules.waypoint?{x:4,y:2.5}:null,
   bossPosition:{x:endX-2,y:0},exit:{x:endX+2,y:0},bossDefeated:false,margin,
   branch:branch?{id:branch.id,name:branch.name,x:Math.round(endX*.52),y:-margin+1.6}:null,
   ascendancy:rules.ascendancy?newSpikeTrial():null,requiresBoss:!!e.boss&&rules.requireBoss!==false,parent:rules.parent??null,fullClear:!!rules.fullClear,questItem:rules.questItem?{...rules.questItem,x:endX-5,y:4,taken:false}:null,
@@ -210,7 +220,8 @@ export function beginExploration(state,rules=coastRules,mapMods){
 function stepExploration(state,dt,options){
  const e=state.encounter,player=state.player,near=(target,range)=>Math.hypot(player.x-target.x,player.y-target.y)<=range;
  const coast=e.layout==='coast',camera=e.camera??coastCameraTarget(player);
- const reachable=pack=>coast?pack.enemies.some(enemy=>coastTier(enemy,player,camera)!=='sleep'):near(pack,5.6);
+ const combatCamera=coast?camera:state.fieldCamera??fieldCamera(state);
+ const reachable=pack=>pack.enemies.some(enemy=>coastTier(enemy,player,combatCamera)!=='sleep');
  const waking=e.packs.filter(reachable),waiting=e.packs.filter(pack=>!reachable(pack));
  const arrivals=waking.flatMap(pack=>pack.enemies.map(enemy=>({...enemy,packHome:{x:enemy.x,y:enemy.y}})));
  const fairgravesStarts=e.fairgravesAvailable&&!e.fairgravesSeen&&near(e.fairgravesPosition,5);
@@ -223,23 +234,11 @@ function stepExploration(state,dt,options){
   const {x,y}=e.bossPosition;
   arrivals.push(regionalEnemy(createStageBoss({x:x-8,y},e),e.areaLevel,{boss:true}));
  }
- const sleeping=[],active=[];
- for(const enemy of [...state.enemies,...(e.sleeping??[]),...arrivals]){
-  if(!coast){active.push(enemy);continue;}
-  const tier=coastTier(enemy,player,camera);
-  if(tier==='sleep')sleeping.push(enemy.sleepSince===undefined?{...enemy,sleepSince:state.time}:enemy);
-  else active.push({...resumeEnemy(enemy,state.time),engaged:enemy.engaged||tier==='render'});
- }
- let next=collectGlyphs(stepWorld({...state,enemies:active,
+ let next=collectGlyphs(stepWorld({...state,enemies:[...state.enemies,...arrivals],
   encounter:{...e,packs:waiting,generated:e.generated+waking.reduce((n,p)=>n+p.enemies.length,0),
    phase:bossStarts?'boss':e.phase,bossReason:bossStarts?'approach':e.bossReason,fairgravesSeen:e.fairgravesSeen||fairgravesStarts}},
-  dt,{...options,...(e.layout==='coast'?{constrain:slideOnCoast}:null),...(e.ascendancy?.lockedUntil>state.time?{direction:{x:0,y:0}}:null),enemyStats:null}));
- if(coast){
-  const target=coastCameraTarget(next.player),alpha=-Math.expm1(-9*dt);
-  next.encounter={...next.encounter,sleeping,camera:{x:camera.x+(target.x-camera.x)*alpha,y:camera.y+(target.y-camera.y)*alpha},
-   exploration:recordCoastExploration(e.exploration,next.player)};
- }
- if(!e.layout)next.player={...next.player,x:Math.max(-3,Math.min(e.endX+4,next.player.x)),y:Math.max(-e.margin,Math.min(e.margin,next.player.y))};
+  dt,{...options,...(e.ascendancy?.lockedUntil>state.time?{direction:{x:0,y:0}}:null),enemyStats:null}));
+ if(coast)next.encounter={...next.encounter,exploration:recordCoastExploration(e.exploration,next.player)};
  if(e.ascendancy)return settleSpikes(next);
  if(next.dead)return next;
  if(bossStarts)next.events.push({type:'boss-arrives',reason:'approach',name:e.boss.name});
@@ -260,7 +259,7 @@ function stepExploration(state,dt,options){
   next.encounter={...next.encounter,questItem:{...item,taken:true}};
   next.events.push({type:'quest-item',id:item.id,label:item.label});
  }
- const cleaned=!e.fullClear||(next.encounter.packs.length===0&&next.enemies.length===0);
+ const cleaned=!e.fullClear||(next.encounter.packs.length===0&&next.enemies.length===0&&!next.fieldSleeping?.length&&!next.encounter.sleeping?.length);
  if(cleaned&&(!item||next.encounter.questItem.taken)&&(!e.requiresBoss||next.encounter.bossDefeated)&&next.encounter.glyphs.every(g=>g.taken)&&
   Math.hypot(next.player.x-e.exit.x,next.player.y-e.exit.y)<=1.5)return finishStage(next);
  return next;

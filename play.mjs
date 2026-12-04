@@ -1,3 +1,4 @@
+import {fieldCamera} from './engine/field-space.mjs';
 import {sellCarried,discardCarried,depositCurrency,canWithdrawGem,withdrawStoredGem,withdrawStoredGear,changeEquipment,buyGem,claimQuest} from './engine/inventory-commands.mjs';
 import {routeToWaypoint,routeBeyondExit,pauseCampaign,branchDestination,canReturnToParent,practiceSkill,setCampaignPassive,createCampaign,startOpening,restoreTown,settleTown,enterStage,restorePortal,restoreParentArea,canInteractOnStrand,interactOnStrand} from './engine/campaign-commands.mjs';
 import {CombatEvents} from './engine/events.mjs';
@@ -9,7 +10,7 @@ import {socketCapacity,socketSummary} from './engine/socket-roll.mjs';
 import {flaskSlotIds,flaskById} from './engine/flask-equipment.mjs';
 import {itemBase,equipmentRequirements,missingRequirements,knownImplicitPending,activeEquipment} from './engine/equipment-bases.mjs';
 import {normalizeLastTown,lastTownName} from './engine/town-portal.mjs';
-import {bagEntries,bagLayout,bagCanAdd,pickupName,resalePrice,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
+import {bagEntries,bagLayout,bagCanAdd,pickupName,resalePrice,nearbyExplorationChest,openExplorationChest,nearbyFieldDrops,pickFieldEntry} from './engine/field-loot.mjs';
 import {townNpcs,initVendorStock,vendorOffers,buyVendorOffer} from './engine/town-vendors.mjs';
 import {nearTrialPlaque,toggleTrialPlaque,normalizeAscendancyTrials} from './engine/ascendancy-trial.mjs';
 import {actOneQuests,questState} from './engine/act-one-quests.mjs';
@@ -17,7 +18,7 @@ import {campaignMap} from './engine/world-map.mjs';
 import {atWaypoint,touchWaypoint,waypointRouteIndex,furthestRouteIndex} from './engine/waypoints.mjs';
 import {gemEditSession} from './engine/gem-edit-session.mjs';
 import {attackSlots,linkedShortcut,shortcutStore,shortcutLabels,controlPlacement,keyboardAttackSlot,mouseAttackSlot} from './engine/combat-controls.mjs';
-import {aspectFit,drawGreybox,drawCoastMap} from './greybox-view.mjs';
+import {aspectFit,drawGreybox,drawCoastMap,miniMapBounds} from './greybox-view.mjs';
 import {loadMapSettings,normalizeMapSettings,saveMapSettings,mapControls} from './map-settings.mjs';
 import {checkpointStore} from './engine/checkpoint.mjs?v=0.5.35';
 import {buildVersion,versionCheck} from './engine/version-check.mjs?v=0.5.35';
@@ -1020,7 +1021,9 @@ for(const [key,id] of [['weapon','strand-weapon'],['exile','strand-exile'],['sup
  notify({weapon:'已拾取並裝備粗製弓。',exile:'飢餓的屍體從流亡者旁撲了過來！',support:'大箱子裡有動量輔助，撿起後裝在與主動寶石相連的插槽。'}[key]);
  renderLootActions();
 };
+$('#exploration-chest').onclick=()=>{if(canInteract())state=openExplorationChest(state);renderLootActions();};
 function renderLootActions(){
+ $('#exploration-chest').hidden=!canInteract()||!nearbyExplorationChest(state);
  $('#strand-weapon').hidden=!strandCan('weapon');
  $('#strand-exile').hidden=!strandCan('exile');
  $('#strand-chest').hidden=!strandCan('support');
@@ -1070,22 +1073,17 @@ minimapButton.onclick=overlayButton.onclick=()=>{
  for(const b of [minimapButton,overlayButton])b.setAttribute('aria-pressed',String(showOverlay));
 };
 syncMapControls();
-let previousZone=null,viewCamera=null,lastDrawTime;
 function render(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(2,devicePixelRatio||1),cw=Math.round(w*dpr),ch=Math.round(h*dpr);
  if(!w||!h)return;
  if(canvas.width!==cw||canvas.height!==ch){canvas.width=cw;canvas.height=ch;}
  const p=state.player,trial=state.zone==='trial'?state.encounter:null,fit=aspectFit(w,h);
- const now=performance.now(),alpha=lastDrawTime===undefined?1:-Math.expm1(-9*(now-lastDrawTime)/1000);
- const zone=trial?.stageId??state.zone,target={x:p.x-12,y:p.y-6.75};
- viewCamera=trial?.camera??(zone!==previousZone?target:{x:viewCamera.x+(target.x-viewCamera.x)*alpha,y:viewCamera.y+(target.y-viewCamera.y)*alpha});
- previousZone=zone;lastDrawTime=now;
+ const viewCamera=trial?.camera??state.fieldCamera??fieldCamera(state);
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#101417';ctx.fillRect(0,0,w,h);
  ctx.save();ctx.translate(fit.left,fit.top);ctx.scale(fit.scale,fit.scale);ctx.beginPath();ctx.rect(0,0,960,540);ctx.clip();
  minimapButton.hidden=!(trial||state.fieldExploration)||state.zone==='town';
  if(!minimapButton.hidden){
-  const coast=trial?.layout==='coast';
-  const [x,y,width,height]=coast?[948-85*1.65,54,85*1.65,65*1.65]:[719,21,241,168];
+  const {left:x,top:y,width,height}=miniMapBounds(state);
   Object.assign(minimapButton.style,{left:(fit.left+x*fit.scale)+'px',top:(fit.top+y*fit.scale)+'px',
    width:(width*fit.scale)+'px',height:(height*fit.scale)+'px'});
  }

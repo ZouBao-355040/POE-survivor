@@ -26,22 +26,25 @@ export const coastLandmarks={
 export const coastPacks=[[17,53],[32,53],[40,45],[33,39],[20,39],[12,29],[22,22],[37,22],[53,22],[62,10]].map(coastPoint);
 export function coastFloor(col,row){return col>=0&&col<85&&row>=0&&row<65&&floor[row*85+col]===1;}
 export function inCoastArena(point){const [x,y]=coastTile(point);return x>=70&&x<=82&&y>=4&&y<=16;}
-export function canStandOnCoast(point,radius=coastGrid.playerRadius){
+export function canStandOnTiles(point,radius,floorAt){
  const [col,row]=coastTile(point);
- if(!coastFloor(col,row))return false;
- for(let y=row-1;y<=row+1;y++)for(let x=col-1;x<=col+1;x++){
-  if(coastFloor(x,y))continue;
+ if(!floorAt(col,row))return false;
+ const reach=Math.ceil(radius/coastGrid.tile),half=coastGrid.tile/2;
+ for(let y=row-reach;y<=row+reach;y++)for(let x=col-reach;x<=col+reach;x++){
+  if(floorAt(x,y))continue;
   const center=coastPoint([x,y]);
-  const dx=Math.max(0,Math.abs(point.x-center.x)-.6),dy=Math.max(0,Math.abs(point.y-center.y)-.6);
+  const dx=Math.max(0,Math.abs(point.x-center.x)-half),dy=Math.max(0,Math.abs(point.y-center.y)-half);
   if(dx*dx+dy*dy<radius*radius)return false;
  }
  return true;
 }
-export function slideOnCoast(from,to,radius){
- const x=canStandOnCoast({x:to.x,y:from.y},radius)?to.x:from.x;
- const y=canStandOnCoast({x,y:to.y},radius)?to.y:from.y;
+export const canStandOnCoast=(point,radius=coastGrid.playerRadius)=>canStandOnTiles(point,radius,coastFloor);
+export function slideOnTiles(from,to,radius,floorAt){
+ const x=canStandOnTiles({x:to.x,y:from.y},radius,floorAt)?to.x:from.x;
+ const y=canStandOnTiles({x,y:to.y},radius,floorAt)?to.y:from.y;
  return {x,y};
 }
+export const slideOnCoast=(from,to,radius=coastGrid.playerRadius)=>slideOnTiles(from,to,radius,coastFloor);
 
 export function coastCameraTarget(player){
  const origin=coastPoint([0,0]);
@@ -73,10 +76,15 @@ export function resumeEnemy(enemy,time){
  return next;
 }
 
-export function recordFieldExploration(previous,player){
- const x=Math.floor(player.x/1.2),y=Math.floor(player.y/1.2);
+export function recordFieldExploration(previous,player,floor){
+ const [x,y]=coastTile(player);
  if(previous?.x===x&&previous?.y===y)return previous;
- const cells=new Set(previous?.cells);
- for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(dx*dx+dy*dy<=4)cells.add((x+dx)+','+(y+dy));
+ const cells=new Set(previous?.cells),reached=new Set(),queue=[[x,y]];
+ for(let i=0;i<queue.length;i++){
+  const [col,row]=queue[i],key=col+','+row;
+  if(reached.has(key)||(col-x)**2+(row-y)**2>4||!floor(col,row))continue;
+  reached.add(key);cells.add(key);
+  queue.push([col-1,row],[col+1,row],[col,row-1],[col,row+1]);
+ }
  return {x,y,cells:[...cells]};
 }

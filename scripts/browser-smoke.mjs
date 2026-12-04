@@ -172,3 +172,4 @@ try{
 
 // CI exercises the same CDP contact sequence as the public release check.
 await import('./browser-multitouch.mjs');
+await import('./browser-field-acceptance.mjs');

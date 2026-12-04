@@ -1,6 +1,6 @@
 import {versionCompare} from './checkpoint.mjs?v=0.5.40';
 
-export const buildVersion='0.5.41';
+export const buildVersion='0.5.42';
 export function versionCheck({read,show,now,cooldown=60000,build=buildVersion}){
  let last=-Infinity,inflight=null,dismissed=null;
  return {

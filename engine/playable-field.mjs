@@ -1,3 +1,5 @@
+import {constrainField,followFieldCamera,fieldFloor} from './field-space.mjs';
+import {recordCoastExploration,recordFieldExploration} from './coast-layout.mjs';
 import {stepWorld} from './game-loop.mjs';
 import {stepBeach,stepTrial} from './campaign.mjs';
 import {applyLoadout} from './player-loadout.mjs';
@@ -31,9 +33,11 @@ export function advancePlayableField(state,{direction,slot},{hooks,rng,inventory
  if(state.encounter?.phase==='cleared'){
   const magnitude=Math.hypot(direction.x,direction.y),e=state.encounter;
   const v=.02*state.player.speed/Math.max(1,magnitude);
-  const player={...state.player,x:Math.max(-3,Math.min(e.endX+4,state.player.x+direction.x*v)),
-   y:Math.max(-e.margin,Math.min(e.margin,state.player.y+direction.y*v))};
-  return {state:{...state,player,events:[]},messages};
+  const player={...state.player,...constrainField(state,state.player,{x:state.player.x+direction.x*v,y:state.player.y+direction.y*v})};
+  const camera=followFieldCamera(state,player,e.camera??state.fieldCamera,.02);
+  const encounter=e.layout==='coast'?{...e,camera,exploration:recordCoastExploration(e.exploration,player)}:e;
+  const exploration=e.layout==='coast'?{}:{fieldExploration:recordFieldExploration(state.fieldExploration,player,(x,y)=>fieldFloor(state,x,y))};
+  return {state:{...state,...exploration,player,encounter,fieldCamera:camera,events:[]},messages};
  }
  const linked=slot?linkedShortcut(inventory,slot,shortcuts):null;
  const pressed=!!slot&&(slot==='main'||!!linked);
