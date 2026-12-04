@@ -9,7 +9,7 @@ export function aimEnemyArrow(enemy,player,time){
 
 export function launchEnemyArrow(cast,enemy){
  return {x:cast.x,y:cast.y,dx:cast.dx,dy:cast.dy,speed:cast.speed,remaining:cast.range,
-  attacker:{id:enemy.id,accuracy:enemy.accuracy,elementalAilments:enemy.elementalAilments},skill:{...enemy.attack,source:'attack',attackKind:'projectile'}};
+  attacker:{id:enemy.id,accuracy:enemy.accuracy,statusEffects:enemy.statusEffects,elementalAilments:enemy.elementalAilments},skill:{...enemy.attack,source:'attack',attackKind:'projectile'}};
 }
 
 // Relative swept collision: the arrow and the player both move during a world step.

@@ -32,7 +32,7 @@ export class Character {
  const classMods=modifierSource('class:'+this.className,attributes.map((stat,i)=>({stat,kind:'flat',value:classAttributes[this.className][i]})));
  const base=levelBaseStats(this.level);
  const ctx={...context,conditions:{...context.conditions,dexterityEvasion:!context.disableDexterityEvasion},
-  localSources:[...(context.localSources??[]),classMods,dependencies]};
+  localSources:[...(context.localSources??[]),classMods,dependencies.filter(m=>!this.modifiers.calculate(0,m.fromStat+'NoInherentBonus',context))]};
  const stats=this.modifiers.resolveStats({strength:0,dexterity:0,intelligence:0,maximumLife:base.life,maximumMana:base.mana,
   accuracy:base.accuracy,meleePhysicalIncrease:0,evasion:15,energyShield:0,armour:0},ctx,
   (value,stat)=>attributes.includes(stat)?Math.floor(value):stat==='meleePhysicalIncrease'?value:Math.round(value));

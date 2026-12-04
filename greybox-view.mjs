@@ -92,6 +92,7 @@ export function drawGreybox(ctx,state,camera,metrics){
   ctx.fillRect(x-w/2,y-h/2,w,h);
  }
  for(const group of [state.fields,state.enemyCasts,state.enemyArrows,state.projectiles])for(const hazard of group??[]){
+  if(hazard.ailmentRemains)continue;
   const [x,y]=point(hazard),r=Math.max(2,(hazard.radius??.12)*40),bounds=r+.5;
   const visible=overlaps(x-bounds,y-bounds,x+bounds,y+bounds);counted('hazards',visible,1);
   if(!visible)continue;

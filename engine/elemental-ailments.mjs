@@ -1,5 +1,6 @@
+import {statusContext} from './status-effects.mjs';
 import {alternateEffect,elementalEffect,freezeDuration} from './ailments.mjs';
-import {ailmentTrigger} from './ailment-trigger.mjs';
+import {ailmentTrigger,eligibleDamageTypes} from './ailment-trigger.mjs';
 import {ModifierStore,modifierSource} from './modifiers.mjs';
 
 const element={chill:'cold',freeze:'cold',shock:'lightning',scorch:'fire',brittle:'cold',sap:'lightning'};
@@ -21,7 +22,8 @@ export function applyElementalHit(target,result,skill,modifiers,time,random,repo
  const damage=result.mitigation.damage;
  let next=target;
  for(const type of alternate?['scorch','brittle','sap']:['chill','freeze','shock']){
-  const amount=damage[element[type]]??0;
+  const eligibleTypes=eligibleDamageTypes(type,modifiers,ctx);
+  const amount=eligibleTypes.reduce((sum,t)=>sum+(damage[t]??0),0);
   if(amount<=0)continue;
   const chance=modifiers.calculate(type==='shock'&&skill.active?.guaranteedShock?1:skill.active?.[type+'Chance']??0,type+'Chance',ctx);
   const effectScale=modifiers.calculate(1,['ailmentEffect',type+'Effect'],{...ctx,conditions:{...ctx.conditions,critical:result.hit.critical}});
@@ -29,7 +31,7 @@ export function applyElementalHit(target,result,skill,modifiers,time,random,repo
   const durationScale=modifiers.calculate(1,['elementalAilmentDuration',type+'Duration'],ctx);
   const seconds=type==='freeze'?freezeDuration(amount,threshold,durationScale):duration[type]*durationScale;
   const avoid=target.ailmentAvoidance?.[type]??0;
-  const triggered=ailmentTrigger({type,source:skill.source,damage,critical:result.hit.critical,
+  const triggered=ailmentTrigger({type,source:skill.source,damage,eligibleTypes,critical:result.hit.critical,
    alternateEnabled:alternate,criticalGuarantee:true,chance,roll:chance>0&&chance<1?random():chance>=1?0:1,
    avoidance:avoid,avoidRoll:avoid>0&&avoid<1?random():1,immune:target.ailmentImmunity?.includes(type),minimumEffectMet:effect>0&&seconds>0});
   if(!triggered.applied)continue;
@@ -37,7 +39,7 @@ export function applyElementalHit(target,result,skill,modifiers,time,random,repo
   const entries=(next.elementalAilments??[]).filter(e=>e.end>time);
   if(!entries.some(e=>e.type===type&&e.effect>=effect&&e.end>=end)){
    const remaining=entries.filter(e=>e.type!==type||e.effect>effect||e.end>end);
-   next={...next,elementalAilments:[...remaining,{type,effect,end}]};
+   next={...next,elementalAilments:[...remaining,{type,effect,end,radius:modifiers.calculate(0,type+'ProliferationRadius',ctx)}]};
   }
   const key=expiryName[type];
   if(key)next={...next,[key]:Math.max(next[key]??0,end)};
@@ -59,9 +61,9 @@ export function ailmentStats(target,time){
 }
 export function defenceDuringAilments(target,time,stats=ailmentStats(target,time)){
  const defence=target.defence??{},shock=stats.damageTaken-1,scorch=stats.resistancePenalty;
- const exposed=target.exposureUntil>time?target.exposed??[]:[];
- if(!shock&&!scorch&&!exposed.length)return defence;
+ if(!shock&&!scorch&&!target.statusEffects?.length)return defence;
+ const context=statusContext(target,time);
  const resistances={...defence.resistances};
- for(const t of ['fire','cold','lightning'])resistances[t]=(resistances[t]??0)-scorch-(exposed.includes(t)?.25:0);
+ for(const t of ['fire','cold','lightning'])resistances[t]=(resistances[t]??0)-scorch+calculator.breakdown(t+'Resistance',context).flat;
  return {...defence,resistances,increasedTaken:(defence.increasedTaken??0)+shock};
 }

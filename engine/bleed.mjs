@@ -1,3 +1,4 @@
+import {eligibleDamageTypes} from './ailment-trigger.mjs';
 import {defaultRandom} from './random.mjs';
 import {mitigateDot} from './dot.mjs?v=0.5.21';
 
@@ -23,7 +24,7 @@ export function bleedApplication({result,skill,player,modifiers,time,mult=1,chai
  if(result.target?.ailmentImmunity?.includes('bleed'))return null;
  const avoidance=result.target?.ailmentAvoidance?.['bleed']??0;
  if(avoidance>=1||(avoidance>0&&random()<avoidance))return null;
- const base=result.ailmentBase?.physical??0;
+ const base=eligibleDamageTypes('bleed',modifiers,skill.context).reduce((sum,type)=>sum+(result.ailmentBase?.[type]??0),0);
  if(!(base>0)||!result.hit?.hit||result.mitigation?.blocked||!result.canInflictHitAilments||(skill.source??'attack')!=='attack'||player.rules?.avatarFire)return null;
  const skillContext={...skill.context,tags:[...new Set([...(skill.context?.tags??[]),'attack'])]};
  const isPuncture=!!skill.active?.bleed;

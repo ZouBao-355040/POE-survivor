@@ -1,9 +1,12 @@
+import {spreadSources,nearbyAilments,ailmentRemains,spreadOnKill} from './ailment-spread.mjs';
+import {syncInfluences} from './combat-utilities.mjs';
 import {fieldFloor,fieldCamera,followFieldCamera,partitionEnemies,constrainField} from './field-space.mjs';
 import {ailmentStats,defenceDuringAilments} from './elemental-ailments.mjs';
 import {ModifierStore,modifierSource} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
-import {recordFieldExploration} from './coast-layout.mjs';
+import {recordFieldExploration,coastGrid} from './coast-layout.mjs';
 import {beltMovementSpeed,chargesForMonster} from './flasks.mjs';
+import {refreshPlayerStatuses,statusValue} from './status-effects.mjs';
 import {chargeEffects} from './charges.mjs';
 import {characterExperience} from './monster-level.mjs';
 import {tickLifeRecharge,interruptLifeRecharge} from './life-recharge.mjs?v=0.5.22';
@@ -13,7 +16,7 @@ import {damageProxy,queueHitRecoup,recoverOnKill,tickHitRecoup} from './combat-r
 import {advancePlayerLeech} from './player-leech.mjs?v=0.5.18';
 import {collectGold} from './gem-shop.mjs';
 import {advanceFlaskRecovery,autoFlasks} from './flasks.mjs?v=0.5.35';
-import {distance,moveToward,nearestEnemy,spawnEnemy} from './world.mjs';
+import {clipEnemyBodies,distance,moveToward,nearestEnemy,spawnEnemy} from './world.mjs';
 import {stepProjectiles} from './projectile.mjs?v=0.5.7';
 import {igniteIntervals} from './ignite.mjs?v=0.5.27';
 import {mitigateDot,integrateDot} from './dot.mjs?v=0.5.21';
@@ -22,11 +25,11 @@ import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {rechargeShield} from './recovery.mjs';
 import {agnosticStep,tickGhostShrouds,consumeGhostShroud,recordDivineShieldHit,tickDivineShield} from './keystones.mjs?v=0.5.18';
 import {grantExperience} from './progression.mjs';
-export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,modifiers=new ModifierStore(),onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,momentum,manaRegen=0,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
+export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterval=2,spawnRadius=12,enemyStats,random=defaultRandom,modifiers=new ModifierStore(),onImpact,onFire,castPlan,manualRequest,buttonAttack,onTerminate,onPulse,onTick,onHitEffect,steer,onMove,addSouls,charges,updateCharges,momentum,manaRegen=0,baseManaRegen=manaRegen,enemyModifiers,experienceRequired,deferLoot=false,constrain}={}){
  if(!Number.isFinite(dt)||dt<0||dt>.05)throw new RangeError('World step must be between 0 and 50ms');
  if(state.paused||state.dead)return {...state,events:[]};
  combatEvents?.advance(dt);
- charges?.snapshot(state.time??0);
+ if(updateCharges)updateCharges(state.time??0);else charges?.snapshot(state.time??0);
  const layout=state.encounter?.layout;
  const spatialField=state.zone==='beach'||state.zone==='practice'||state.encounter?.mode==='exploration';
  const priorCamera=spatialField?(layout==='coast'?state.encounter.camera:state.fieldCamera)??fieldCamera(state):null;
@@ -48,6 +51,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  let flasks=state.flasks;
  let player={...state.player},enemies=state.enemies.map(e=>({...e})),projectiles=[],events=[];
  let time=state.time??0,nextSpawn=state.nextSpawn??0,nextId=state.nextId??0;
+ refreshPlayerStatuses(player,time,modifiers,true);
  const flaskSpeed=beltMovementSpeed(player,flasks);
  const momentumSpeed=momentum?.movementSpeed(time)??0;
  if(flaskSpeed)modifiers.replace('flask:movement',[{stat:'movementSpeed',kind:'increased',value:flaskSpeed}]);
@@ -61,11 +65,12 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   const stepSpeed=player.speed+(player.moveBase??player.speed)*(player.movePerTotem??0)*totems;
   const speed=modifiers.calculate(stepSpeed,'movementSpeed');
   onMove?.(stepSpeed*dt);player.x+=direction.x/length*speed*dt;player.y+=direction.y/length*speed*dt;
+  if(spatialField&&!modifiers.calculate(0,'phasing'))Object.assign(player,clipEnemyBodies(state.player,player,enemies,coastGrid.playerRadius,time));
   if(constrain)Object.assign(player,constrain(state.player,player));
  }
  player.moving=player.x!==state.player.x||player.y!==state.player.y;
  if(enemyStats&&spawnInterval>0)while(nextSpawn<=time){enemies.push(spawnEnemy('enemy-'+nextId++,player,random()*Math.PI*2,spawnRadius,enemyStats));nextSpawn+=spawnInterval;}
- if(Number.isFinite(player.maximumMana))player.mana=Math.min(player.maximumMana-(player.reservedMana??0),(player.mana??0)+manaRegen*dt);
+ if(Number.isFinite(player.maximumMana))player.mana=Math.min(player.maximumMana-(player.reservedMana??0),(player.mana??0)+(manaRegen+modifiers.calculate(baseManaRegen,'manaRegeneration')-baseManaRegen)*dt);
  const warcryRegen=player.warcryUntil>time?player.maximumLife*(player.warcryRegen??0)*Math.min(dt,player.warcryUntil-time):0;
  const regenerated=(player.lifeRegen??0)*dt+warcryRegen;
  if(Number.isFinite(player.maximumLife)&&player.life>0&&regenerated>0)player.life=recover(player,'life',regenerated).life;
@@ -87,17 +92,22 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  player=tickHitRecoup(tickGhostShrouds(player,dt),dt);
  if(flasks)({player,flasks}=advanceFlaskRecovery(player,flasks,dt));
  advancePlayerLeech(player,dt);
+ const sources=spreadSources(enemies,state.fields,time);
+ const withNearbyAilments=(enemy,at)=>sources.length?nearbyAilments(enemy,sources,at):enemy;
+ const frozen=(enemy,at)=>withNearbyAilments(enemy,at).frozenUntil>at;
  enemies=enemies.map(e=>{
+  e=syncInfluences(player,e,time,modifiers);
   let target=e;
-  const ailments=ailmentStats(e,time);
+  const nearby=withNearbyAilments(e,time);
+  const ailments=ailmentStats(nearby,time);
   const actionSpeed=Math.min(ailments.actionSpeed,e.groundChillUntil>time?.9:1);
-  const speed=e.engaged===false||e.frozenUntil>time||e.arrowWindingUntil>time?0:(e.speed??0)*actionSpeed*(e.ensnaredUntil>time?.7:1);
+  const speed=e.engaged===false||frozen(e,time)||e.arrowWindingUntil>time?0:statusValue(e,time,e.speed??0,'movementSpeed')*actionSpeed*(e.ensnaredUntil>time?.7:1);
   const retreating=!!(e.packHome&&distance(e.packHome,player)>11);
   const destination=retreating?e.packHome:player;
   const stop=retreating?.35:e.attackRange??.5;
   const movingUntil=time+(speed>0?Math.min(dt,Math.max(0,distance(e,destination)-stop)/speed):0);
   const defence=defenceDuringAilments(e,time,ailments);
-  for(const i of igniteIntervals(e.ignites??[],time,time+dt)){
+  for(const i of igniteIntervals(nearby.ignites??[],time,time+dt)){
    if(target.life<=0)break;
    const rates=mitigateDot({fire:i.rate},defence);
    target=applyDamage(target,Object.fromEntries(Object.entries(rates).map(([k,v])=>[k,v*(i.end-i.start)])),target.rules).state;
@@ -123,7 +133,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   return {...moved,...(constrain?constrain(target,moved,target.radius):null),retreating};
  });
  const hit=(e,p,sourcePlayer=player)=>{const i=enemies.findIndex(t=>t.id===e.id);if(i<0||enemies[i].life<=0)return;const before=enemies[i].life+(enemies[i].energyShield??0);if(onImpact){const t=enemies[i];const next=onImpact(t,p,time+dt,sourcePlayer,env);if(next.life<=0){const owned=!damageProxy(p);next.killCredit=owned?'player-hit':'proxy-hit';if(owned)Object.assign(sourcePlayer,recoverOnKill(sourcePlayer));}enemies[i]=next;}if(enemies[i].engaged===false&&before>enemies[i].life+(enemies[i].energyShield??0))enemies[i].engaged=true;onHitEffect?.(p,enemies[i],env);events.push({type:'impact',target:e.id,skill:p.skill?.id,x:e.x,y:e.y,damage:Math.max(0,before-Math.max(0,enemies[i].life)-(enemies[i].energyShield??0)),element:p.skill?.context?.tags.find(t=>['fire','cold','lightning','chaos'].includes(t))});};
- const env={player,enemies,hit,time:time+dt};
+ const env={player,enemies,hit,time:time+dt,nearbyAilments:sources.length?target=>nearbyAilments(target,sources,time+dt):null};
  const fields=[],spawned=[];
  env.spawn=p=>spawned.push(p);
  env.findField=filter=>fields.find(filter)??state.fields?.find(f=>f.until>time&&filter(f));
@@ -144,15 +154,15 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  let enemyArrows=state.enemyArrows??[];
  if(enemyModifiers){
   const rollHit=(attacker,skill)=>{
-   const outgoing=ailmentStats(attacker,time+dt).outgoingDamage;
+   const outgoing=ailmentStats(withNearbyAilments(attacker,time+dt),time+dt).outgoingDamage;
    if(outgoing!==1)skill={...skill,hitDamageMultiplier:(skill.hitDamageMultiplier??1)*outgoing};
-   const end=chargeEffects(charges?.snapshot(time+dt));
+   const end=charges?.defensiveEffects?.(time+dt)??chargeEffects(charges?.snapshot(time+dt));
    const def=player.defence??{};
    const defenceContext={localSources:[modifierSource('charges:endurance',[
     {stat:'additionalPhysicalReduction',kind:'flat',value:end.additionalPhysicalReduction},
     {stat:'additionalElementalReduction',kind:'flat',value:end.additionalElementalReduction}])]};
    const takenAs=modifiers?.damageTakenAs({tags:[skill.source,skill.attackKind].filter(Boolean)})??[];
-   const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,takenAs:[...(def.takenAs??[]),...takenAs],
+   const result=resolveAttackImpact({attacker,target:{...player,defence:{...def,hitTakenMultipliers:[...(def.hitTakenMultipliers??[]),modifiers.calculate(1,'hitDamageTaken')],takenAs:[...(def.takenAs??[]),...takenAs],
     additionalPhysicalReduction:modifiers.calculate(def.additionalPhysicalReduction??0,'additionalPhysicalReduction',defenceContext),
     additionalElementalReduction:modifiers.calculate(def.additionalElementalReduction??0,'additionalElementalReduction',defenceContext)}},skill,modifiers:enemyModifiers,combatTime:time+dt,
     rolls:{critical:random(),confirmation:random(),block:random(),ignite:random(),...(skill.source==='spell'&&(player.defence?.suppressionChance>0||player.defence?.spellDodge>0)?{suppress:random(),suppressRetry:random()}:{})}});
@@ -167,11 +177,12 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
     const attempt=combatEvents.emit('onAttackAttempt',attacker.id,payload);
     const child={...payload,parentId:attempt.id,rootId:attempt.id};
     if(result.hit.hit){
-     if(result.mitigation?.blocked)combatEvents.emit('onBlock','player',{...child,target:attacker.id});
+     if(result.mitigation?.blocked)combatEvents.emit('onBlock','player',{...child,target:attacker.id},{player,foe:attacker,time:time+dt});
      else{
       const landed=combatEvents.emit('onHit',attacker.id,child);
       if(result.hit.critical)combatEvents.emit('onCrit',attacker.id,{...child,parentId:landed.id});
      }
+     if(player.rage){const loss=Math.floor(Math.max(0,time+dt-player.rageLast-2)*10+1e-9);player.rage=Math.max(0,player.rage-loss);player.rageLast=time+dt;}
      if(payload.damage>0)combatEvents.emit('onDamageTaken','player',{...child,target:attacker.id});
     }
    }
@@ -182,12 +193,11 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   for(const arrow of swept.contacts)if(player.life>0)rollHit(arrow.attacker,arrow.skill);
   for(const cast of state.enemyCasts??[]){
    if(cast.kind==='arrow-windup'){
-    const archer=enemies.find(e=>e.id===cast.source&&e.life>0&&!(e.frozenUntil>time+dt));
+    const archer=enemies.find(e=>e.id===cast.source&&e.life>0&&!frozen(e,time+dt));
     if(!archer||player.life<=0)continue;
     if(cast.impactAt>time+dt){enemyCasts.push(cast);continue;}
     if(enemyArrows.length<enemyArrowLimit){
-     const source=archer.blindedUntil>time+dt?{...archer,accuracy:archer.accuracy*.7}:archer;
-     enemyArrows.push(launchEnemyArrow(cast,source));
+     enemyArrows.push(launchEnemyArrow(cast,archer));
     }
     continue;
    }
@@ -196,8 +206,8 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
     rollHit(enemies.find(e=>e.id===cast.source)??{id:cast.source},{source:'spell',baseDamage:{[cast.element??'fire']:cast.damage},criticalChance:0,igniteChance:0});
   }
   for(const e of enemies){
-   if(e.life<=0||player.life<=0||!e.attack||e.retreating||e.frozenUntil>time)continue;
-   const actionSpeed=Math.min(ailmentStats(e,time).actionSpeed,e.groundChillUntil>time?.9:1);
+   if(e.life<=0||player.life<=0||!e.attack||e.retreating||frozen(e,time))continue;
+   const actionSpeed=Math.min(ailmentStats(withNearbyAilments(e,time),time).actionSpeed,e.groundChillUntil>time?.9:1);
    e.attackCooldown=Math.max(0,(e.attackCooldown??0)-dt*actionSpeed);
    if(e.engaged===false||e.attackCooldown!==0||Math.hypot(e.x-player.x,e.y-player.y)>(e.attackRange??.5)+1e-8)continue;
    e.attackCooldown=1/e.attack.attacksPerSecond;
@@ -207,7 +217,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
     enemyCasts.push(aim);
    }else if(e.fireCast){
     enemyCasts.push({x:player.x,y:player.y,source:e.id,impactAt:time+dt+e.fireCast.windup,...e.fireCast});
-   }else rollHit(e.blindedUntil>time?{...e,accuracy:e.accuracy*.7}:e,{...e.attack,attackKind:e.attack.attackKind??'melee'});
+   }else rollHit(e,{...e.attack,attackKind:e.attack.attackKind??'melee'});
   }
  }else enemyCasts.push(...(state.enemyCasts??[]));
  let cooldown=Math.max(0,(state.cooldown??0)-dt);
@@ -227,7 +237,7 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  if(player.life>0&&onFire){
   if(buttonAttack){
    const {pressed,linked}=buttonAttack,id=linked?.active.id;
-   if(pressed&&(target||linked?.active.warcry)&&(id?!skillCooldowns[id]:cooldown===0)){
+   if(pressed&&(target||linked?.active.warcry||linked?.active.aura)&&(id?!skillCooldowns[id]:cooldown===0)){
     const shot=cast(target??player,{linked:linked??null,manual:true});
     if(shot&&!shot.deferred){if(id)skillCooldowns[id]=shot.cooldown;else cooldown=shot.cooldown;}
    }
@@ -262,12 +272,14 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  const dropped=[];
  const economy=Number.isSafeInteger(state.gold)&&!state.practice&&!deferLoot;
  for(const e of enemies.filter(e=>e.life<=0)){
+  const remains=ailmentRemains(e,time+dt);if(remains)fields.push(remains);
+  spreadOnKill(e,enemies,time+dt,modifiers,random);
   flaskCharges+=player.flaskLoadout?chargesForMonster(e):e.flaskChargeReward??1;
   if(economy&&player.life>0)dropped.push({x:e.x,y:e.y,amount:e.goldReward??1});
   const baseXP=e.experienceReward??0,earned=characterExperience(baseXP,progression?.level??1,e.monsterLevel);
   combatEvents?.emit('onKill',e.killCredit==='player-dot'?'player':e.lastHitSource??'player',{
-   owner:'player',target:e.id,skill:e.lastHitSkill,parentId:e.lastHitEvent,rootId:e.lastHitRoot,...(e.killCredit==='player-dot'?e.dotOrigin:null),
-   kind:e.killCredit==='player-dot'?'dot':'hit'},{chargeOnKill:e.chargeOnKill,time:time+dt});
+   owner:'player',target:e.id,tags:e.lastHitTags,skill:e.lastHitSkill,parentId:e.lastHitEvent,rootId:e.lastHitRoot,...(e.killCredit==='player-dot'?e.dotOrigin:null),
+   kind:e.killCredit==='player-dot'?'dot':'hit'},{chargeOnKill:e.chargeOnKill,player,foe:e,time:time+dt});
   events.push({type:'kill',target:e.id,credit:e.killCredit,experience:baseXP,
    ...(e.monsterLevel?{monsterLevel:e.monsterLevel,characterExperience:earned}:{}),gold:e.goldReward??1,boss:!!e.boss,x:e.x,y:e.y,name:e.name,rarity:e.rarity});
   addSouls?.(1,time+dt);

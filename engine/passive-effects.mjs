@@ -53,6 +53,32 @@ export const keystones=Object.freeze({
 });
 export function parsePassiveLine(line){
  let m;
+ if(line==='Shocks you inflict spread to other Enemies within 1 metre')return [[numeric('shockProliferationRadius',1)],'感電擴散至一公尺內的敵人'];
+ const charge=name=>name.toLowerCase(),ball={Frenzy:'狂怒球',Endurance:'耐力球',Power:'暴擊球'};
+ if((m=line.match(/^Enemies you Curse are Hindered, with (\d+)% reduced Movement Speed$/)))return [[numeric('hinderOnCurse',+m[1]/100)],'你詛咒的敵人受到阻礙，移動速度降低 '+m[1]+'%'];
+ if((m=line.match(/^\+(\d+) to (Maximum|Minimum) (Frenzy|Power|Endurance) Charges$/)))return [[numeric(charge(m[3])+m[2],+m[1])],ball[m[3]]+(m[2]==='Maximum'?'數量上限':'最低數量')+'增加 '+m[1]];
+ if((m=line.match(/^(\d+)% increased (?:(Frenzy|Power|Endurance) )?Charge Duration$/)))return [[numeric((m[2]?charge(m[2]):'charge')+'Duration',+m[1]/100,'increased')],(ball[m[2]]??'能量球')+'持續時間延長 '+m[1]+'%'];
+ if((m=line.match(/^(\d+)% chance to gain (?:a|an) (Frenzy|Power|Endurance) Charge on Kill$/)))return [[{...numeric('chargeKill',+m[1]/100),charge:charge(m[2])}],'擊殺時有 '+m[1]+'% 機率獲得一顆'+ball[m[2]]];
+ if((m=line.match(/^(\d+)% increased (Damage|Attack Speed|Movement Speed|Critical Strike Chance) per (Frenzy|Power|Endurance) Charge$/))){
+  const bonusStat={'Damage':'damage','Attack Speed':'attackSpeed','Movement Speed':'movementSpeed','Critical Strike Chance':'criticalChance'}[m[2]];
+  return [[{...numeric(charge(m[3])+'PerCharge',+m[1]/100),bonusStat}],'每顆'+ball[m[3]]+'使'+({'Damage':'傷害','Attack Speed':'攻擊速度','Movement Speed':'移動速度','Critical Strike Chance':'暴擊率'}[m[2]])+'增加 '+m[1]+'%'];
+ }
+ const names={phasing:'迷蹤',onslaught:'猛攻',arcaneSurge:'秘能波動',blind:'致盲',intimidate:'威嚇',maim:'癱瘓',exposure:'冰冷曝曬',rage:'盛怒',fortification:'護體'};
+ const trigger=(event,status,chance,target='self',extra={})=>{
+  const condition=extra.conditions?.rareOrUnique?'近戰擊殺稀有或傳奇敵人':event.startsWith('Kill')?'擊殺':extra.elementHit?'以冰冷傷害擊中':event.includes('melee')?'近戰擊中':event.includes('attack')?'攻擊擊中':'擊中';
+  const amount=extra.stacks?extra.stacks+' 層':'';
+  return [[{stat:'status'+event,kind:'flat',value:chance,status,target,...extra}],condition+'時，'+Math.round(chance*100)+'% 機率'+(target==='enemy'?'對敵人施加':'獲得')+amount+names[status]];
+ };
+ if((m=line.match(/^(\d+)% chance to gain (\[Onslaught\]|Phasing) for 4 seconds on Kill$/)))return trigger('Kill',m[2]==='Phasing'?'phasing':'onslaught',+m[1]/100);
+ if((m=line.match(/^(\d+)% chance to gain Arcane Surge when you Kill an Enemy$/)))return trigger('Kill','arcaneSurge',+m[1]/100);
+ if((m=line.match(/^(\d+)% chance to \[Blind\] Enemies on Hit with Attacks$/)))return trigger('Hit:attack','blind',+m[1]/100,'enemy');
+ if((m=line.match(/^(\d+)% chance to Intimidate Enemies for 4 seconds on Hit with Attacks$/)))return trigger('Hit:attack','intimidate',+m[1]/100,'enemy');
+ if((m=line.match(/^(\d+)% chance to Maim Enemies with Main Hand Hits$/)))return trigger('Hit:attack','maim',+m[1]/100,'enemy');
+ if((m=line.match(/^(\d+)% Chance to Inflict Cold Exposure on Hit with Cold Damage$/i)))return trigger('Hit','exposure',+m[1]/100,'enemy',{element:'cold',elementHit:'cold',exposure:.1});
+ if((m=line.match(/^Gain (\d+) Rage on Melee Hit$/)))return trigger('Hit:melee','rage',1,'self',{stacks:+m[1]});
+ if((m=line.match(/^Gain (\d+) Fortification on Melee Kill against a Rare or Unique Enemy$/)))return trigger('Kill:melee','fortification',1,'self',{stacks:+m[1],duration:6,conditions:{rareOrUnique:true}});
+ if((m=line.match(/^(\d+)% increased Movement Speed while Phasing$/)))return [[numeric('movementWhilePhasing',+m[1]/100)],'迷蹤時移動速度提高 '+m[1]+'%'];
+ if((m=line.match(/^(\d+)% increased (?:Effect of \[(Onslaught|Blind)\](?: on you)?|\[(Blind)\] Effect)$/)))return [[numeric((m[2]??m[3]).toLowerCase()+'Effect',+m[1]/100,'increased')],names[(m[2]??m[3]).toLowerCase()]+'效果提高 '+m[1]+'%'];
  if((m=line.match(/^(\d+)% increased (?:(Mana|Life) )?Reservation Efficiency of Skills$/))){
   const stat=m[2]?m[2].toLowerCase()+'ReservationEfficiency':'reservationEfficiency';
   return [[numeric(stat,+m[1]/100)],(m[2]==='Mana'?'魔力':m[2]==='Life'?'生命':'技能')+'保留效能提高 '+m[1]+'%'];

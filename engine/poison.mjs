@@ -1,10 +1,11 @@
+import {eligibleDamageTypes} from './ailment-trigger.mjs';
 import {defaultRandom} from './random.mjs';
 export function poisonApplication({result,skill,player,modifiers,time,mult=1,chainBonus=0,pierceBonus=0,minion=false,random=defaultRandom}){
  if(!result.hit?.hit||result.mitigation?.blocked||!result.canInflictHitAilments||player.rules?.avatarFire)return null;
  if(result.target?.ailmentImmunity?.includes('poison'))return null;
  const avoidance=result.target?.ailmentAvoidance?.['poison']??0;
  if(avoidance>=1||(avoidance>0&&random()<avoidance))return null;
- const base=(result.ailmentBase?.physical??0)+(result.ailmentBase?.chaos??0);
+ const base=eligibleDamageTypes('poison',modifiers,skill.context).reduce((sum,type)=>sum+(result.ailmentBase?.[type]??0),0);
  if(!(base>0))return null;
  const ctx={...skill.context,tags:[...new Set([...(skill.context?.tags??[]),skill.source??'attack'])]};
  const chance=(skill.active?.poisonChance??0)+(minion?0:modifiers.calculate(0,'poisonChance',ctx));

@@ -162,7 +162,19 @@ const firstActUtilities=Object.freeze([{
  requiredLevel:10,strengthRequirement:29,cost:13,warcry:'endurance',
  description:'計算周圍怪物強度取得耐力球，並在短時間回復生命。'
 }]);
-export const catalog=[...activeGems,...supportGems,...firstActUtilities];
+// Small authored examples of aura, curse, mark and exerted-attack rules.
+const combatUtilities=[
+ {id:'pressure-aura',name:'威壓光環',tags:['aura','area'],aura:{radius:4,reservation:.25,stat:'attackDamageTaken',value:.1},description:'保留 25% 魔力。四公尺內的敵人承受增加 10% 攻擊傷害。'},
+ {id:'drag-hex',name:'遲滯詛咒',tags:['curse','hex'],cost:8,curse:{type:'hex',stat:'movementSpeed',kind:'reduced',value:.3,duration:6},description:'詛咒目標 6 秒，使其移動速度降低 30%。'},
+ {id:'hunter-mark',name:'獵人印記',tags:['curse','mark'],cost:6,curse:{type:'mark',stat:'attackDamageTaken',kind:'increased',value:.2},description:'標記一名敵人，使其承受增加 20% 攻擊傷害。'},
+ {id:'striking-cry',name:'震勢戰吼',tags:['warcry','area'],cost:8,warcry:'exert',statusTriggers:[{stat:'statusSkillUse',kind:'flat',value:1,status:'adrenaline',duration:2,conditions:{lowLife:true}}],description:'每 5 點威力竭盡一次近戰攻擊，至多 3 次，各造成 50% 更多擊中傷害。低血時獲得 2 秒腎上腺素。'}
+].map(g=>({...g,sourceKey:g.id,kind:'active',weaponTypes:[],level:1,requiredLevel:4}));
+const proliferationSupport={id:'field-proliferation',sourceKey:'field-proliferation',name:'燎原輔助',kind:'support',level:1,requiredLevel:4,
+ tags:['support','fire'],requiresAny:['attack','spell'],igniteRadius:1.5,description:'擊中造成的點燃影響目標 1.5 公尺內的其他敵人。'};
+const chargeSupport={id:'field-charge-spend',sourceKey:'field-charge-spend',name:'耗球回復輔助',kind:'support',level:1,requiredLevel:8,
+ tags:['support'],requiresAll:['attack'],spendCharge:{type:'frenzy',amount:1},lifePerChargeConsumed:3,description:'支持的攻擊額外消耗一顆狂怒球，消耗成功回復 3 生命。'};
+export const catalog=[proliferationSupport,chargeSupport,...activeGems,...supportGems,...firstActUtilities,...combatUtilities];
 export const gemById=new Map(catalog.map(g=>[g.id,g]));
 export const researchIndex=Object.entries(gemIndex).map(([key,entry])=>({...entry,key,playable:catalog.some(g=>g.sourceKey===key)}));
 researchIndex.push({key:'EnduringCry',zh:'堅決戰吼',en:'Enduring Cry',slug:'Enduring_Cry',support:false,playable:true,utility:true});
+for(const gem of [...combatUtilities,proliferationSupport,chargeSupport])researchIndex.push({key:gem.id,zh:gem.name,en:gem.id,support:gem.kind==='support',playable:true,utility:true,origin:'survivor'});

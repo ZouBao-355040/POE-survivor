@@ -1,5 +1,7 @@
 export class BuffPool {
- constructor(){this.entries=new Map();}
+ constructor(entries=[]){this.entries=new Map(entries.map(e=>[JSON.stringify([e.id,e.source]),e]));}
+ snapshot(time){this.active(time);return [...this.entries.values()];}
+ removeGroup(id){for(const [key,entry] of this.entries)if(entry.id===id)this.entries.delete(key);}
  apply({id,source,duration=Infinity,modifiers=[],strength=1,policy='strongest'},time){
  if(!id||!source||!Number.isFinite(time)||!(duration>0)||!Number.isFinite(strength)||!['strongest','stack','refresh'].includes(policy))throw new Error('Invalid buff');
  const key=JSON.stringify([id,source]);const previous=this.entries.get(key);
