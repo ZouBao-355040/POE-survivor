@@ -1,3 +1,4 @@
+import {modifierSource} from './modifiers.mjs';
 import {applyReservationSources} from './reservation.mjs';
 import {flaskLoadoutFrom} from './flask-equipment.mjs';
 import {activeEquipment} from './equipment-bases.mjs';
@@ -16,12 +17,24 @@ export function equipmentCore(progression){
  const {mods}=selectedPassives(progression),attrs=classAttributes[resolveCharacterClass(progression)];
  return Object.fromEntries(['strength','dexterity','intelligence'].map((key,i)=>[key,attrs[i]+mods.filter(m=>m.stat===key&&m.kind==='flat').reduce((a,m)=>a+m.value,0)]));
 }
+// Re-evaluate attributes after each eligible item. Never use an item's own bonuses to enable it.
+export function eligibleEquipment(town,progression,modifiers){
+ const level=progression?.level??1,core=equipmentCore(progression);
+ if(!modifiers)return activeEquipment(town,core,level);
+ const attributes=Object.keys(core);
+ const {mods}=selectedPassives(progression);
+ const localSources=[modifierSource('requirements:passives',mods.filter(m=>attributes.includes(m.stat)&&m.kind!=='flat'))];
+ const context={localSources,excludedSources:new Set(['character:equipment','character:talents','talents'])};
+ const ignoreAttributeRequirements=modifiers.calculate(0,'ignoreAttributeRequirements',context)>0||mods.some(m=>m.stat==='ignoreAttributeRequirements'&&m.value>0);
+ return activeEquipment(town,core,level,raw=>({...modifiers.resolveStats(raw,context,Math.floor),ignoreAttributeRequirements}));
+}
 export function applyLoadout(player,town,progression,modifiers,{refill=false}={}){
  const {keys,mods,lifeMasteries}=selectedPassives(progression);
  const sum=(stat,kind='flat')=>mods.reduce((a,m)=>a+(m.stat===stat&&m.kind===kind?m.value:0),0);
  const up=s=>sum(s,'increased');
- const core=equipmentCore(progression),level=progression?.level??1;
- const activeTown=activeEquipment(town,core,level),gear=equippedStats(activeTown);
+ const level=progression?.level??1;
+ const ignoreAttributeRequirements=modifiers.calculate(0,'ignoreAttributeRequirements',{excludedSources:new Set(['talents'])})>0||mods.some(m=>m.stat==='ignoreAttributeRequirements'&&m.value>0);
+ const activeTown=eligibleEquipment(town,progression,modifiers),gear=equippedStats(activeTown);
  const lifeAffix=activeTown.gear.find(i=>i.id===activeTown.equipped.body)?.affixes?.some(a=>a.key==='life');
  // Older checkpoints accept campaign levels above the natural-growth ceiling.
  const character=new Character(resolveCharacterClass(progression),Math.min(100,level),modifiers);
@@ -103,7 +116,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
   criticalUnique:flat('criticalUnique'),criticalFull:flat('criticalFull'),skillManaRecover:!!flat('skillManaRecover')};
  const leechConfig={instant:flat('leechInstant')};
  for(const [resource,name] of [['life','Life'],['mana','Mana'],['energyShield','EnergyShield']])
-  leechConfig[resource]={rate:1+flat('leech'+name+'Rate'),cap:(1+flat('leech'+name+'Cap'))*(resource==='life'&&rules.eternalYouth?.5:1)};
+  leechConfig[resource]={rate:1+flat('leech'+name+'Rate'),retainAtFull:flat('retain'+name+'Leech')>0,instanceCap:modifiers.calculate(.1,'leech'+name+'InstanceCap'),cap:(1+flat('leech'+name+'Cap'))*(resource==='life'&&rules.eternalYouth?.5:1)};
  const combatRecovery={};
  for(const [name,key] of Object.entries(combatRecoveryResources)){
   const tag=name.replace(' ',''),attackHit=flat('recover'+tag+'AttackHit'),killFlat=flat('recover'+tag+'KillFlat');
@@ -111,7 +124,7 @@ export function applyLoadout(player,town,progression,modifiers,{refill=false}={}
   if(attackHit||killFlat||killFraction||recoup)
    combatRecovery[key]={attackHit,killFlat,killFraction,recoup,recoupDuration:flat('recoup'+tag+'Duration')||4};
  }
- const equipped={...player,...(town.flaskBelt?{flaskLoadout:flaskLoadoutFrom(activeTown)}:{}),activeEquipment:activeTown.equipped,gearActive:!!player.gearActive,weaponBase:gear.mainBase?.weapon??null,
+ const equipped={...player,ignoreAttributeRequirements,...(town.flaskBelt?{flaskLoadout:flaskLoadoutFrom(activeTown)}:{}),activeEquipment:activeTown.equipped,gearActive:!!player.gearActive,weaponBase:gear.mainBase?.weapon??null,
   weaponFamily:gear.mainBase?.family??(gear.item?'Bow':'Unarmed'),shieldEquipped:gear.offBase?.family==='Shield',
   addedAttack:gear.addedAttack,addedSpell:gear.addedSpell,itemRarity:gear.rarity,strength,dexterity,intelligence,maximumLife,life:refill?maximumLife:Math.min(player.life,maximumLife),
   maximumMana,mana:refill?maximumMana:Math.min(player.mana,maximumMana),

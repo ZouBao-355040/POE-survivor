@@ -493,7 +493,7 @@ function renderGems(){
   if(!equipped)disposal({kind:'gear',data:selectedGear,slot:selectedGear.slot});
   if(!editing&&state.zone==='town'){
    const equip=slot=>{
-    const next=changeEquipment(state,townItems,inventory,selectedGear,slot);
+    const next=changeEquipment(state,townItems,inventory,selectedGear,slot,modifiers);
     if(next.error){details.append(div(next.error,'shop-lock'));return;}
     townItems=next.town;updateEquipment();saveTown();renderGems();
    };
@@ -564,8 +564,10 @@ function renderLibrary(){
   result.replaceChildren();
   for(const rec of list){
    if(isPractice){const g=catalog.find(x=>x.sourceKey===rec.key);result.append(card(g,()=>practice(g.id),false,true));continue;}
-   const item=div('','index-item'),title=document.createElement('a');title.href='https://poedb.tw/tw/'+rec.slug;title.target='_blank';title.rel='noopener noreferrer';title.textContent=rec.zh;
-   const details=document.createElement('small');details.textContent=(rec.support?'輔助':'主動')+' · '+(rec.playable?'已接入':'僅圖鑑')+' · '+rec.en;item.append(title,details);result.append(item);
+   const item=div('','index-item'),title=document.createElement(rec.slug?'a':'span');
+   if(rec.slug){title.href='https://poedb.tw/tw/'+rec.slug;title.target='_blank';title.rel='noopener noreferrer';}
+   title.textContent=rec.zh;
+   const details=document.createElement('small');details.textContent=(rec.support?'輔助':'主動')+' · '+(rec.playable?'已接入':'僅圖鑑')+' · '+(rec.origin==='survivor'?'本作灰盒技能':rec.en);item.append(title,details);result.append(item);
   }
  }
  if(tab==='library')for(const [k,n] of [['all','全部'],['active','主動'],['support','輔助'],['enabled','已接入']])toolbar.append(button(n,()=>{filter=k;for(const b of toolbar.querySelectorAll('button'))b.setAttribute('aria-pressed',b.textContent===n);refresh();},{selected:filter===k}));
@@ -701,7 +703,7 @@ function renderGearRow(g,refresh){
  const equipped=!!wornSlot(townItems,g.id);
  const row=div('','town-item');row.append(gearLabel(g,{detail:true}));
  if(state.zone==='town')row.append(button(equipped?'卸下 '+g.name:'穿戴 '+g.name,
-  ()=>{const next=changeEquipment(state,townItems,inventory,g);
+  ()=>{const next=changeEquipment(state,townItems,inventory,g,undefined,modifiers);
    if(next.error){row.append(div(next.error,'shop-lock'));return;}
    townItems=next.town;updateEquipment();refresh();},{selected:equipped}));
  townDialog.append(row);
@@ -1092,6 +1094,8 @@ function render(){
  ctx.restore();
  $('#life').value=p.life/p.maximumLife;$('#life-num').textContent=Math.ceil(p.life)+'/'+p.maximumLife;
  $('#mana').value=p.maximumMana?p.mana/p.maximumMana:0;$('#mana-num').textContent=p.maximumMana?Math.floor(p.mana)+'/'+p.maximumMana:'血魔法';
+ $('#mana').title=p.reservedMana?'保留 '+p.reservedMana+' 魔力':'魔力';
+ $('#life').title=p.reservedLife?'保留 '+p.reservedLife+' 生命':'生命';
  const shield=$('#es-meter');shield.hidden=!(p.maximumEnergyShield>0||p.rules?.ghostDance);
  shield.textContent=shield.hidden?'':'護盾 '+Math.ceil(p.energyShield??0)+'/'+(p.maximumEnergyShield??0)+(p.rules?.ghostDance?' · 鬼影 '+(p.ghostShrouds??0)+'/3':'');
  const beltHud=$('#flask-belt-hud');

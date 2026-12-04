@@ -12,5 +12,6 @@ export async function openGame(page){
    await route.fulfill({response,body:source});
   });
  }
+ if(url.protocol==='https:'){page.setDefaultNavigationTimeout(240000);page.setDefaultTimeout(90000);}
  await page.goto(url.href);
 }

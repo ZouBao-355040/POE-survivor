@@ -22,7 +22,7 @@ legacy.town.orbs['改造石']='7';
 const raw=JSON.stringify(legacy);
 
 async function visit({width,height,mobile,saved=false}){
- const page=await browser.newPage({viewport:{width,height},hasTouch:mobile,isMobile:mobile,deviceScaleFactor:mobile?2:1});
+ const page=await browser.newPage({ignoreHTTPSErrors:!!process.env.BROWSER_PROXY,viewport:{width,height},hasTouch:mobile,isMobile:mobile,deviceScaleFactor:mobile?2:1});
  const failures=[];
  page.on('console',m=>{if(m.type()==='error')failures.push(m.text());});
  page.on('pageerror',error=>failures.push(error.message));
@@ -173,3 +173,4 @@ try{
 // CI exercises the same CDP contact sequence as the public release check.
 await import('./browser-multitouch.mjs');
 await import('./browser-field-acceptance.mjs');
+await import('./browser-combat-mechanics.mjs');

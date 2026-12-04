@@ -14,7 +14,7 @@ export function recoverOnAttackHit(player,shot){
 export function recoverOnKill(player){
  if(!(player.life>0)||!player.combatRecovery)return player;
  for(const [key,values] of Object.entries(player.combatRecovery)){
-  const amount=values.killFlat+(player[poolMax[key]]??0)*values.killFraction;
+  const amount=(values.killFlat??0)+(player[poolMax[key]]??0)*(values.killFraction??0);
   if(amount>0)player=recover(player,key,amount);
  }
  return player;

@@ -9,7 +9,7 @@ export function reserve(state,entries){
  if(reserved.life>=state.maximumLife||reserved.mana>state.maximumMana)return {accepted:false,state};
  return {accepted:true,state:{...state,reservedLife:reserved.life,reservedMana:reserved.mana,life:Math.min(state.life,state.maximumLife-reserved.life),mana:Math.min(state.mana,state.maximumMana-reserved.mana)}};
 }
-export function applyReservationSources(state,modifiers){
+export function resolveReservationSources(state,modifiers,auras=state.activeAuras??[]){
  const entries=[];
  for(const resource of ['mana','life']){
   const target=resource==='mana'&&state.rules?.bloodMagic?'life':resource;
@@ -21,8 +21,19 @@ export function applyReservationSources(state,modifiers){
    if(fraction||flat)entries.push({resource,efficiency,fraction,flat});
   }
  }
- if(!entries.length&&!state.sourcedReservation)return state;
+ for(const aura of auras){
+  const target=state.rules?.bloodMagic?'life':'mana';
+  entries.push({resource:'mana',fraction:aura.reservation,efficiency:modifiers.calculate(0,['reservationEfficiency',target+'ReservationEfficiency'])});
+ }
+ if(!entries.length&&!state.sourcedReservation)return {accepted:true,state};
  const result=reserve(state,entries);
- const next=result.accepted?result.state:reserve(state,[]).state;
- return {...next,sourcedReservation:entries.length>0&&result.accepted};
+ if(!result.accepted)return result;
+ return {accepted:true,state:{...result.state,sourcedReservation:entries.length>0}};
+}
+export function applyReservationSources(state,modifiers){
+ const result=resolveReservationSources(state,modifiers);
+ if(result.accepted)return result.state;
+ const reservedLife=Math.min(state.reservedLife??0,Math.max(0,state.maximumLife-1));
+ const reservedMana=Math.min(state.reservedMana??0,state.maximumMana);
+ return {...state,reservedLife,reservedMana,life:Math.min(state.life,state.maximumLife-reservedLife),mana:Math.min(state.mana,state.maximumMana-reservedMana)};
 }

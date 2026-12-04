@@ -72,6 +72,7 @@ export function resumeEnemy(enemy,time){
  delete next.sleepSince;
  for(const key of Object.keys(next))if(key.endsWith('Until')&&Number.isFinite(next[key]))next[key]+=delta;
  for(const key of ['dots','ignites'])if(next[key])next[key]=next[key].map(effect=>({...effect,start:effect.start+delta,end:effect.end+delta}));
+ if(next.statusEffects)next.statusEffects=next.statusEffects.map(e=>({...e,expires:e.expires+delta}));
  if(next.elementalAilments)next.elementalAilments=next.elementalAilments.map(a=>({...a,end:a.end+delta}));
  return next;
 }

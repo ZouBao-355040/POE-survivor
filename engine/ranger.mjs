@@ -1,4 +1,7 @@
 import {applyElementalHit,defenceDuringAilments,ailmentStats} from './elemental-ailments.mjs';
+import {applyStatus,elementalEquilibrium,triggerStatuses,refreshPlayerStatuses} from './status-effects.mjs';
+import {modifierSource} from './modifiers.mjs';
+import {warcryPower,useUtility} from './combat-utilities.mjs';
 import {CombatEvents} from './events.mjs';
 import {defaultRandom} from './random.mjs';
 import {skillDotRate} from './dot.mjs?v=0.5.34';
@@ -15,7 +18,7 @@ import {paySkillCost,applyDamage,recover} from './resources.mjs?v=0.5.18';
 import {resolveAttackImpact} from './combat.mjs?v=0.5.34';
 import {projectilePattern,bearing} from './projectile-pattern.mjs';
 import {nearestEnemy,distance} from './world.mjs';
-import {Charges,chargeEffects} from './charges.mjs';
+import {Charges,chargeTypes,chargeEffects} from './charges.mjs';
 import {mitigateDot} from './dot.mjs?v=0.5.34';
 
 const TAU=2*Math.PI;
@@ -38,16 +41,48 @@ const colorForSkill=g=>g.tags.includes('fire')?colorFor.fire:g.tags.includes('co
 
 export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new CombatEvents(),weapon=weaponStats(crudeBow),active=burningArrow,supports=[momentumSupport],momentum=new Momentum(),inventory}){
  modifiers.remove('charges');
- const charges=new Charges(({type,count,previous},snapshot)=>{
-  const effects=chargeEffects(snapshot);
-  modifiers.replace('charges',[
+ const chargeLimits=type=>{
+  const maximum=Math.floor(modifiers.calculate(3,type+'Maximum'));
+  return {maximum,minimum:Math.min(maximum,Math.floor(modifiers.calculate(0,type+'Minimum'))),
+   duration:modifiers.calculate(10,['chargeDuration',type+'Duration']),retain:modifiers.calculate(0,type+'Retain')>0};
+ };
+ const effectiveCounts=counts=>Object.fromEntries(chargeTypes.map(type=>[type,
+  modifiers.calculate(0,type+'ReplaceEffect')?0:counts[type]]));
+ let signature='';
+ function syncCharges(counts){
+  const effects=chargeEffects(effectiveCounts(counts));
+  const bonuses=[
    {stat:'attackSpeed',kind:'increased',value:effects.increasedAttackSpeed},
    {stat:'castSpeed',kind:'increased',value:effects.increasedCastSpeed},
    {stat:'criticalChance',kind:'increased',value:effects.increasedCriticalChance},
    {stat:'damage',kind:'more',value:effects.moreDamage-1}
-  ].filter(m=>m.value));
-  combatEvents.emit(count>previous?'onChargeGain':'onChargeLoss','player',{charge:type,count,previous});
- });
+  ].filter(m=>m.value);
+  for(const type of chargeTypes){
+   for(const rule of modifiers.matching([type+'PerCharge',type+'AtMaximum'])){
+    const factor=rule.stat.endsWith('PerCharge')?counts[type]:Number(counts[type]===chargeLimits(type).maximum);
+    if(factor)bonuses.push({stat:rule.bonusStat,kind:rule.bonusKind??'increased',value:rule.value*factor,tags:rule.bonusTags});
+   }
+  }
+  const next=JSON.stringify(bonuses);
+  if(next!==signature){signature=next;modifiers.replace('charges',bonuses);}
+ }
+ const charges=new Charges(({type,count,previous,reason,context},counts)=>{
+  syncCharges(counts);
+  combatEvents.emit(count>previous?'onChargeGain':'onChargeLoss','player',{charge:type,count,previous,reason,skill:context?.skill??null,tags:context?.tags},context);
+ },chargeLimits);
+ charges.defensiveEffects=time=>chargeEffects(effectiveCounts(charges.snapshot(time)));
+ const updateCharges=time=>syncCharges(charges.snapshot(time));
+ function grant(type,time,base=1){
+  const chance=modifiers.calculate(1,type+'GainChance');
+  if(chance<=0||(chance<1&&random()>=chance))return;
+  charges.gain(type,time,Math.floor(modifiers.calculate(base,type+'GainAmount')));
+ }
+ function triggerCharges(event,ctx){
+  if(event.actor!=='player'||!ctx)return;
+  for(const rule of modifiers.matching('charge'+event.type.slice(2),{tags:event.tags})){
+   if(rule.value>0&&(rule.value>=1||random()<rule.value))grant(rule.charge,ctx.time);
+  }
+ }
  const runtimes=new Map();
  let souls=60,soulBlockedUntil=0,walked=0,phantasmAt=-Infinity;
  const addSouls=(count,time)=>{if(time>=soulBlockedUntil)souls=Math.min(60,souls+count);};
@@ -72,6 +107,14 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
  // Hooks are replaced when an area or loadout runtime is rebuilt.
  combatEvents.removeSource('ranger');
  const listen=(type,fn)=>combatEvents.on(type,fn,{source:'ranger'});
+ for(const type of ['onHit','onKill','onCrit','onSkillUse','onBlock'])
+  listen(type,(event,ctx)=>triggerStatuses(event,ctx,modifiers,random));
+ for(const event of ['onHit','onCrit','onKill'])listen(event,triggerCharges);
+ listen('onChargeLoss',(event,ctx)=>{
+  if(event.reason!=='consume'||!ctx?.player)return;
+  const per=modifiers.calculate(0,'lifePerChargeConsumed',{tags:event.tags,localSources:ctx.localSources});
+  if(per>0)ctx.player.life=recover(ctx.player,'life',per*(event.previous-event.count)).life;
+ });
  listen('onHit',(event,ctx)=>{
   if(!ctx?.projectile)return;
   const {player,projectile,result,time}=ctx;
@@ -79,7 +122,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   recoverOnAttackHit(player,projectile);
   addHitLeech(player,projectile,result,modifiers);
   if(!projectile.leechProxy&&projectile.skill.active?.charges==='frenzy'&&!projectile.returning)
-   charges.gain('frenzy',time);
+   grant('frenzy',time);
  });
  listen('onHit',(event,ctx)=>{
   if(!ctx?.env||ctx.projectile.secondary)return;
@@ -94,7 +137,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   if(ctx?.projectile&&ctx.player.rules?.elementalOverload)overloadUntil.set(event.skill,ctx.time+8);
  });
  listen('onKill',(event,ctx)=>{
-  if(event.actor==='player'&&ctx?.chargeOnKill==='power')charges.gain('power',ctx.time);
+  if(event.actor==='player'&&ctx?.chargeOnKill==='power')grant('power',ctx.time);
  });
  function authorizedDamage(p,player){
   return !player.rules?.ancestralBond||['totem','trap','mine','minion'].some(tag=>p.skill.context?.tags?.includes(tag));
@@ -122,18 +165,25 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   const support=ps.override===undefined?(base+ps.flat)*ps.multipliers.reduce((a,b)=>a*b,1)*skill.increasedProjectileSpeed:0;
   return Math.max(.001,(modifiers.calculate(base,'projectileSpeed',skill.context)+support)*(skill.projectileSpeedMultiplier??1));
  }
- return {combatEvents,modifiers,momentum,charges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
+ return {combatEvents,modifiers,momentum,charges,updateCharges,addSouls,onMove:resetIntensity,onFire(player,target,time,enemies=[target],env,cast){
+  refreshPlayerStatuses(player,time,modifiers);
   const linked=cast?cast.linked:inventory?.current();
   let chosen=inventory?(linked?.active??basicBowAttack):active;
   const ctx={conditions:combatEvents.conditions('player',player),maximumLife:player.maximumLife,maximumMana:player.maximumMana,maximumEnergyShield:player.maximumEnergyShield};
   let skillSupports=inventory?(linked?.supports??[]):supports;
+  if(chosen.aura||chosen.curse||chosen.warcry==='exert'){
+   const next=useUtility(player,target,enemies,chosen,time,modifiers);
+   if(!next)return null;
+   combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:chosen.tags,target:target?.id},{player:next,time,localSources:chosen.statusTriggers?[modifierSource('skill:'+chosen.id,chosen.statusTriggers)]:[]});
+   return {player:next,skill:chosen.id,projectiles:[],cooldown:chosen.warcry?8:.5};
+  }
   if(chosen.warcry==='endurance'){
-   if(player.gearActive&&(player.strength??0)<chosen.strengthRequirement)return null;
+   if(player.gearActive&&!player.ignoreAttributeRequirements&&(player.strength??0)<chosen.strengthRequirement)return null;
    const payment=paySkillCost(player,chosen.cost);
    if(!payment.paid)return null;
-   const power=enemies.filter(e=>e.life>0&&distance(player,e)<=6).reduce((n,e)=>n+(e.boss||e.rarity==='unique'?20:e.rarity==='rare'?10:e.rarity==='magic'?2:1),0);
+   const power=warcryPower(player,enemies);
    combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:chosen.tags,target:target?.id});
-   if(power>=5)charges.gain('endurance',time,Math.floor(power/5));
+   if(power>=5)grant('endurance',time,Math.floor(power/5));
    return {player:{...payment.state,warcryUntil:time+2.5,warcryRegen:Math.min(5,Math.floor(power/5))*.02},projectiles:[],skill:chosen.id,cooldown:8,visual:{kind:'warcry',element:'warcry',dx:1,dy:0}};
   }
   if(chosen.pactActive){
@@ -163,7 +213,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    chosen={...chosen,equipmentDamage:chosen.tags.includes('spell')&&!chosen.tags.includes('attack')?player.addedSpell:player.addedAttack};
   }
   const attackContext=chosen.tags.includes('attack')?{...ctx,tags:[weaponType.toLowerCase().replaceAll(' ','-')]}:ctx;
-  const c=charges.snapshot(time);
+  const c=charges.snapshot(time);syncCharges(c);
   let skill=compileAttack(chosen,equipped,skillSupports,modifiers,random,attackContext);
   const ballista=skill.deploy==='totem'&&skill.source==='attack'&&skill.context.tags.includes('bow');
   const group=ballista?'ballista':skill.deploy==='totem'?'totem':null;
@@ -176,6 +226,12 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   if(!payment.paid&&cast)return null;
   if(!payment.paid){chosen=basicBowAttack;skill=compileAttack(chosen,weapon,[],modifiers,random,{...ctx,tags:['bow']});payment=paySkillCost(player,0);}
   if(!payment.paid||distance(player,target)<1e-9)return null;
+  if(payment.state.exertions>0&&skill.source==='attack'&&skill.context.tags.includes('melee')&&!skill.deploy&&!skill.sequence&&!skill.context.tags.includes('travel')){
+   payment.state={...payment.state,exertions:payment.state.exertions-1};
+   skill={...skill,hitDamageMultiplier:skill.hitDamageMultiplier*1.5};
+  }
+  if(skill.spendCharge&&!charges.consume(skill.spendCharge.type,time,skill.spendCharge.amount,undefined,
+   {...skill.context,player:payment.state,skill:chosen.id}))return null;
   if(chosen!==basicBowAttack&&player.rules?.skillManaRecover&&random()<.1)payment.state.mana=recover(payment.state,'mana',(player.maximumMana??0)*.1).mana;
   if(chosen.vaalSouls){souls-=chosen.vaalSouls;soulBlockedUntil=time+3;}
   if(chosen.lifeCost)payment.state.life=Math.max(1,payment.state.life-payment.state.maximumLife*chosen.lifeCost);
@@ -222,7 +278,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   const seals=skill.unleash?Math.min(skill.unleash,Math.max(0,Math.floor((time-runtime.lastSealAt)/skill.unleashPeriod))):0;
   if(seals>0)runtime.lastSealAt=seals===skill.unleash?time:runtime.lastSealAt+seals*skill.unleashPeriod;
   const a=bearing(player,target);
-  const castEvent=combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:skill.context.tags,target:target.id});
+  const castEvent=combatEvents.emit('onSkillUse','player',{skill:chosen.id,tags:skill.context.tags,target:target.id},{player:payment.state,foe:target,time});
   const template={castId:castEvent.id,x:player.x,y:player.y,dx:Math.cos(a),dy:Math.sin(a),speed,remainingRange:range,
    pierce:skill.pierce,fork:skill.fork,chain:skill.chain,split:skill.split,canReturn:skill.canReturn,
    skill,leechProxy:skill.deploy&&['totem','trap','mine'].includes(skill.deploy)?skill.deploy:undefined,attacker:{accuracy:player.accuracy,maximumLife:player.maximumLife,life:player.life,rules:player.rules},rolls:rolls(),color:colorForSkill(chosen),noCollision:chosen.noCollision,
@@ -311,6 +367,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   if(a.homing){const target=nearestEnemy(p,enemies,4);if(target){const angle=bearing(p,target);p={...p,dx:Math.cos(angle),dy:Math.sin(angle)};}}
   return p;
  },onImpact(target,p,time,player,env){
+  updateCharges(time);refreshPlayerStatuses(player,time,modifiers);
   const active=p.skill.active??{tags:[]};
   if(!authorizedDamage(p,player))return target;
   if(active.explosion&&!p.secondary&&!active.corpse&&!active.explodeOnSplit)return target;
@@ -331,8 +388,8 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    hitDamageMultiplier:(p.skill.hitDamageMultiplier??1)*pointBlank,
    increasedHitDamage:(p.skill.increasedHitDamage??0)+distanceIncrease,
    criticalChance:p.phaseDone&&active.sourceKey==='IceSpear'?Math.min(1,p.skill.criticalChance*7):p.skill.criticalChance,
-   criticalMultiplier:p.skill.criticalMultiplier+(p.phaseDone&&active.sourceKey==='IceSpear'?.3:0)};
-  const ailments=ailmentStats(target,time);
+   criticalMultiplier:(p.skill.criticalMultiplier??1.5)+(p.phaseDone&&active.sourceKey==='IceSpear'?.3:0)};
+  const ailments=ailmentStats(env?.nearbyAilments?.(target)??target,time);
   const result=resolveAttackImpact({attacker:{...p.attacker,accuracy:player.accuracy,baseAccuracy:player.baseAccuracy,increasedAccuracy:player.increasedAccuracy,maximumLife:player.maximumLife,life:player.life,rules:p.leechProxy==='minion'?{...player.rules,perfectAgony:false}:player.rules},target:{...target,defence:defenceDuringAilments(target,time,ailments),brittle:ailments.baseCriticalChanceTaken},skill:s,modifiers,rolls:p.rolls,combatTime:time});
   let t={...result.target,defence:target.defence};delete t.brittle;
   const avoidIgnite=target.ailmentAvoidance?.ignite??0;
@@ -348,17 +405,17 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    if(result.mitigation.total>0)combatEvents.emit('onDamageTaken',target.id,{...cause,target:source,owner:target.id,parentId:block.id});
    return t;
   }
-  const ctx={player,projectile:p,result,time,env};
+  const ctx={player,foe:t,projectile:p,result,time,env};
   const hitEvent=combatEvents.emit('onHit',source,cause,ctx);
-  t={...t,lastHitEvent:hitEvent.id,lastHitRoot:hitEvent.rootId,lastHitSkill:s.id,lastHitSource:source};
+  t={...t,lastHitEvent:hitEvent.id,lastHitRoot:hitEvent.rootId,lastHitSkill:s.id,lastHitSource:source,lastHitTags:s.context?.tags};
   const child={...cause,parentId:hitEvent.id};
   if(result.hit.critical)combatEvents.emit('onCrit',source,child,ctx);
   if(result.mitigation.total>0)combatEvents.emit('onDamageTaken',target.id,{...child,owner:target.id,target:source});
   if(player.rules?.elementalEquilibrium&&elements.some(type=>result.damage?.[type]>0))
-   t={...t,exposed:elements.filter(type=>!(result.damage?.[type]>0)),exposureUntil:time+4};
+   t=elementalEquilibrium(t,result.damage,time);
   if(active.cull&&t.life>0&&t.life<=t.maximumLife*.1)t={...t,life:0};
   if(t.life<=0)t.chargeOnKill=active.charges;
-  const origin={parentId:hitEvent.id,rootId:hitEvent.rootId,skill:s.id};
+  const origin={parentId:hitEvent.id,rootId:hitEvent.rootId,skill:s.id,tags:s.context?.tags,source};
   const added=(type,rate,duration,key,stack=false)=>{
    if(!(rate>0))return;
    t={...t,dots:[...(t.dots??[]).filter(x=>stack||x.key!==key),{type,key,rate,start:time,end:time+duration,origin}]};
@@ -374,7 +431,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
   if(result.ignite)report('ignite',result.ignite.rate,result.ignite.duration);
   t=applyElementalHit(t,result,s,modifiers,time,random,report);
   if(active.ensnare&&!p.secondary&&(p.pierce??0)===0&&(p.chain??0)===0&&(p.fork??0)===0)t={...t,ensnaredUntil:time+1.5};
-  return {...t,ignites:[...(t.ignites??[]),...(result.ignite?[{rate:result.ignite.rate,start:time,end:time+result.ignite.duration,origin}]:[])]};
+  return {...t,ignites:[...(t.ignites??[]),...(result.ignite?[{rate:result.ignite.rate,start:time,end:time+result.ignite.duration,origin,radius:modifiers.calculate(0,'igniteProliferationRadius',s.context)}]:[])]};
  },onHitEffect(p,target,env){
   const a=p.skill.active;
   if(!authorizedDamage(p,env.player))return;
@@ -383,7 +440,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    // A summoned minion fires its own spell; never reuse its summoner's bow crit profile.
    const phantasmSkill={...p.skill,id:'phantasm',source:'spell',baseDamage:{physical:8+(a.level??1)*2},conversion:[],
     baseCriticalChance:.05,criticalChance:.05,criticalMultiplier:1.5,
-    context:{...p.skill.context,tags:['spell','physical','projectile','minion']},active:{tags:['spell','physical','projectile'],sourceKey:'Phantasm'},damageMultiplier:.85,igniteChance:0};
+    context:{...p.skill.context,localSources:[],tags:['spell','physical','projectile','minion']},active:{tags:['spell','physical','projectile'],sourceKey:'Phantasm'},damageMultiplier:.85,igniteChance:0};
    const mk=(source,aim)=>{const direction=bearing(source,aim);return [{...p,...source,dx:Math.cos(direction),dy:Math.sin(direction),
     skill:phantasmSkill,rolls:rolls(),leechProxy:'minion',speed:19,remainingRange:10,pierce:Infinity,canReturn:false,pulseEvery:0,hitIds:[],volley:undefined,
     noCollision:false,burst:0,nova:0,fragment:true,color:'#c4d6cb'}];};
@@ -485,7 +542,7 @@ export function rangerHooks({modifiers,random=defaultRandom,combatEvents=new Com
    const inStorm=distance(p,env.player)<p.radius;
    if(inStorm){p.inside=true;p.stages=Math.min(4,p.stages+1);}
    else if(p.inside){if(p.stages>=4)detonate(p,env,null,4,p.radius);p.until=env.time;}
-   for(const e of targetWithin(env,p,p.radius)){const i=env.enemies.indexOf(e);env.enemies[i]={...e,blindedUntil:env.time+.32};}
+   for(const e of targetWithin(env,p,p.radius)){const i=env.enemies.indexOf(e);env.enemies[i]=applyStatus(e,'blind',p.skill.id,env.time,.32);}
    return;
   }
   if(p.fuseGround&&p.until-env.time<.25){detonate(p,env,null,.80,p.radius);p.fuseGround=false;}

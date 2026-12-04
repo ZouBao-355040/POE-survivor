@@ -26,6 +26,7 @@ export function prepareBaseDamage(base,modifiers,context={},effectiveness=1){
 export function scalePackets(packets,modifiers,context={},increasedHitDamage=0){
  return packets.map(p=>{
  const keys=['damage',...p.history.map(t=>t+'Damage')];
+ if(context.tags?.includes('attack')&&context.tags.includes('hit'))keys.push('attackDamage');
  if(p.history.some(t=>['fire','cold','lightning'].includes(t)))keys.push('elementalDamage');
  const b=modifiers.breakdown(keys,context);
  if(b.override!==undefined)throw new Error('Damage override requires explicit calculation rule');

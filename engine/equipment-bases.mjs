@@ -12,7 +12,7 @@ export function equipmentRequirements(item){
 }
 export const missingRequirements=(item,stats,level)=>{
  const req=equipmentRequirements(item);
- return [req.level>level?'等級 '+req.level:'',...reqKeys.map((k,i)=>req[k]>(stats[k]??0)?['力量','敏捷','智慧'][i]+' '+req[k]:'')].filter(Boolean);
+ return [req.level>level?'等級 '+req.level:'',...reqKeys.map((k,i)=>!stats.ignoreAttributeRequirements&&req[k]>(stats[k]??0)?['力量','敏捷','智慧'][i]+' '+req[k]:'')].filter(Boolean);
 };
 function rollRange(def,prefix,random){
  const l=def[prefix+'Min'],h=def[prefix+'Max'];
@@ -66,17 +66,19 @@ export function offhandMatches(main,offhand){
  return off.family==='Quiver'?sword?.family==='Bow'||main?.id==='starter-weapon':
   off.family==='Shield'?!sword?.twoHanded&&main?.id!=='starter-weapon':true;
 }
-export function activeEquipment(town,stats,level){
+export function activeEquipment(town,stats,level,resolve=values=>values){
  const pending=Object.entries(town.equipped).map(([slot,id])=>[slot,town.gear.find(g=>g.id===id)]).filter(([,g])=>g);
  const main=pending.find(([slot])=>slot==='weapon')?.[1];
  const active={},values={...stats};
+ let current=resolve(values);
  let changed=true;
  while(changed){
   changed=false;
   for(const [slot,g] of pending){
-   if(active[slot]||(slot==='offhand'&&!offhandMatches(active.weapon?main:null,g))||missingRequirements(g,values,level).length)continue;
+   if(active[slot]||(slot==='offhand'&&!offhandMatches(active.weapon?main:null,g))||missingRequirements(g,current,level).length)continue;
    active[slot]=g.id;changed=true;
    for(const {key,value} of [...baseImplicits(g),...(g.affixes??[])])if(reqKeys.includes(key))values[key]=(values[key]??0)+value;
+   current=resolve(values);
   }
  }
  return {...town,equipped:active};

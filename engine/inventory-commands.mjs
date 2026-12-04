@@ -2,8 +2,8 @@ import {bagCanAdd,hasRoomForLooseGem,gearChangeFits,removeBagEntry,resalePrice,p
 import {purchaseGem,shopCampaign} from './gem-shop.mjs';
 import {catalog,gemById} from './projectile-catalog.mjs';
 import {addGear,equipGear,wornSlot,transferGem} from './town-services.mjs';
-import {activeEquipment,missingRequirements} from './equipment-bases.mjs';
-import {equipmentCore} from './player-loadout.mjs';
+import {missingRequirements} from './equipment-bases.mjs';
+import {eligibleEquipment} from './player-loadout.mjs';
 import {flaskBlueprint} from './flask-equipment.mjs';
 import {turnInQuest} from './act-one-quests.mjs';
 import {creditCurrency} from './currency.mjs';
@@ -36,10 +36,10 @@ export function withdrawStoredGear(town,inventory,id){
  if(!item||!bagCanAdd(town,inventory,{kind:'gear',slot:item.slot,data:item}))return town;
  return {...town,storedGear:town.storedGear.filter(g=>g.id!==id),gear:[...town.gear,item]};
 }
-export function changeEquipment(state,town,inventory,item,slot){
+export function changeEquipment(state,town,inventory,item,slot,modifiers){
  if(state.zone!=='town')return {error:'回城後才可更換裝備。'};
  const next=equipGear(town,item.id,slot);
- const active=activeEquipment(next,equipmentCore(state.progression),state.progression.level);
+ const active=eligibleEquipment(next,state.progression,modifiers);
  if(!wornSlot(town,item.id)&&!wornSlot(active,item.id)){
   const reason=missingRequirements(item,state.player,state.progression.level).join('、');
   return {error:reason?'需求未達：'+reason:'無法搭配目前武器，或缺少其他裝備提供的素質。'};

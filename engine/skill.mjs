@@ -42,6 +42,8 @@ export function compileAttack(active,weapon,supports,modifiers,random,context={}
  const roll=([min,max])=>min+(max-min)*random();
  for(const support of linked){
   const mods=[];
+  if(support.lifePerChargeConsumed)mods.push({stat:'lifePerChargeConsumed',kind:'flat',value:support.lifePerChargeConsumed});
+  if(support.igniteRadius)mods.push({stat:'igniteProliferationRadius',kind:'flat',value:support.igniteRadius});
   for(const stat of ['costMultiplier','attackSpeedMultiplier','projectileSpeedMultiplier','chainMultiplier','returnMultiplier','echoRate','echoLast','damageMultiplier','hitDamageMultiplier','projectileDamageMultiplier','physicalChaosMultiplier']){
    const factor=support[stat];
    if(factor!==undefined&&factor!==1)mods.push({stat,kind:factor<1?'less':'more',value:Math.abs(factor-1)});
@@ -100,7 +102,7 @@ export function compileAttack(active,weapon,supports,modifiers,random,context={}
   unleash:linked.some(s=>s.unleash)?Math.max(0,...linked.map(s=>s.unleash??0))+modifiers.calculate(0,'unleashSeals',ctx):0,unleashPeriod:Math.min(1.2,...linked.map(s=>s.unleashPeriod??1.2)),
   mirage:any('mirage'),wisps:any('wisps'),voidstorm:any('voidstorm'),phantasm:any('phantasm'),pointBlank:any('pointBlank'),pinpoint:any('pinpoint'),gluttony:any('gluttony'),windburst:any('windburst'),retaliate:any('retaliate'),ironGrip:any('ironGrip'),deploy:active.deploy??linked.find(s=>s.deploy)?.deploy,focused:any('focused'),volley:any('volley'),nova:any('nova'),
   sequence:active.sequence||any('sequence'),sequenceTimePerShot:sum('sequenceTimePerShot'),
-  linkedSupports:linked.map(s=>s.id),igniteChance:active.igniteChance??0,damageMultiplier:product('damageMultiplier'),
+  spendCharge:active.spendCharge??linked.find(s=>s.spendCharge)?.spendCharge,linkedSupports:linked.map(s=>s.id),igniteChance:active.igniteChance??0,damageMultiplier:product('damageMultiplier'),
   hitDamageMultiplier:product('hitDamageMultiplier'),projectileDamageMultiplier:product('projectileDamageMultiplier'),
   physicalChaosMultiplier:product('physicalChaosMultiplier')};
 }

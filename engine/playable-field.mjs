@@ -1,3 +1,4 @@
+import {applyReservationSources} from './reservation.mjs';
 import {constrainField,followFieldCamera,fieldFloor} from './field-space.mjs';
 import {recordCoastExploration,recordFieldExploration} from './coast-layout.mjs';
 import {stepWorld} from './game-loop.mjs';
@@ -19,8 +20,13 @@ export function refreshPlayerEquipment(state,townItems,inventory,modifiers,{refi
  const mediumLifeFlask=!townItems.flaskBelt&&state.quests?.claimed?.includes('mercy-mission')===true;
  const oldBelt=JSON.stringify(state.player.flaskLoadout);
  const upgrade=!state.player.mediumLifeFlask&&mediumLifeFlask;
- const player=applyLoadout({...state.player,mediumLifeFlask,gearActive:!state.practice},townItems,state.progression,modifiers,{refill});
+ let player=applyLoadout({...state.player,mediumLifeFlask,gearActive:!state.practice},townItems,state.progression,modifiers,{refill});
  inventory.setLayout(equippedSocketLayout({...townItems,equipped:player.activeEquipment}));
+ if(player.activeAuras?.length){
+  const slotted=new Set(Object.values(inventory.board.groups).flat().map(g=>g?.id));
+  const activeAuras=player.activeAuras.filter(a=>slotted.has(a.id));
+  if(activeAuras.length!==player.activeAuras.length)player=applyReservationSources({...player,activeAuras},modifiers);
+ }
  let flasks=state.flasks;
  if(player.flaskLoadout&&JSON.stringify(player.flaskLoadout)!==oldBelt)flasks=starterFlasks(player);
  else if(upgrade)flasks={...flasks,life:starterFlasks(player).life};
@@ -41,18 +47,19 @@ export function advancePlayableField(state,{direction,slot},{hooks,rng,inventory
  }
  const linked=slot?linkedShortcut(inventory,slot,shortcuts):null;
  const pressed=!!slot&&(slot==='main'||!!linked);
- const visibleTarget=pressed&&!linked?.active.warcry?nearestEnemy(state.player,state.enemies,state.player.attackRange??10):null;
- if(pressed&&!visibleTarget&&!linked?.active.warcry&&(state.noTargetHintUntil??0)<=state.time){
+ const visibleTarget=pressed&&!linked?.active.warcry&&!linked?.active.aura?nearestEnemy(state.player,state.enemies,state.player.attackRange??10):null;
+ if(pressed&&!visibleTarget&&!linked?.active.warcry&&!linked?.active.aura&&(state.noTargetHintUntil??0)<=state.time){
   state={...state,noTargetHintUntil:state.time+1.1};messages.push('射程內沒有敵人');
  }
- if(pressed&&linked?.active?.warcry&&state.player.strength<linked.active.strengthRequirement)
+ if(pressed&&linked?.active?.warcry&&!state.player.ignoreAttributeRequirements&&state.player.strength<linked.active.strengthRequirement)
   messages.push('力量未達 '+linked.active.strengthRequirement+'，無法使用'+linked.active.name);
  if(pressed&&linked?.active?.tags.includes('attack')&&linked.active.weaponTypes?.length&&state.player.gearActive&&
   !linked.active.weaponTypes.includes(state.player.weaponFamily)&&!(state.player.shieldEquipped&&linked.active.weaponTypes.includes('Shield')))
    messages.push('武器類型不符合 '+linked.active.name+' 的需求');
  const step=state.zone==='beach'?stepBeach:state.zone==='trial'?stepTrial:stepWorld;
+ const baseManaRegen=(state.practice?22:2.85)+(state.player.manaRegenFlat??0);
  const previousLevel=state.progression.level;
- state=step(state,.02,{...hooks,random:rng.combat,direction,buttonAttack:{pressed,linked},manaRegen:((state.practice?22:2.85)+(state.player.manaRegenFlat??0))*(state.player.manaRegenMultiplier??1),enemyModifiers,experienceRequired:state.practice?null:campaignXpCost,deferLoot:true,starterSkillReady:starterSkillSocketed(inventory)});
+ state=step(state,.02,{...hooks,random:rng.combat,direction,buttonAttack:{pressed,linked},baseManaRegen,manaRegen:baseManaRegen*(state.player.manaRegenMultiplier??1),enemyModifiers,experienceRequired:state.practice?null:campaignXpCost,deferLoot:true,starterSkillReady:starterSkillSocketed(inventory)});
  if(state.progression.level>previousLevel)state=refreshPlayerEquipment(state,townItems,inventory,modifiers,{refill:false});
  state.quests=trackQuestEvents(state.quests,state.encounter?.stageId??state.zone,state.events??[]);
  const fieldOwnedIds=()=>[...inventory.ownedIds(),...townItems.storedGems.keys(),...(state.fieldDrops??[]).filter(x=>x.kind==='gem').map(x=>x.data.id)];

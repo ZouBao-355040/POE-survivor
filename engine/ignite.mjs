@@ -1,3 +1,4 @@
+import {eligibleDamageTypes} from './ailment-trigger.mjs';
 export function igniteContext(context={},source){
  const tags=(context.tags??[]).filter(t=>!['hit','projectile','attack','spell'].includes(t));
  if(source==='attack'||source==='spell')tags.push(source);
@@ -6,7 +7,8 @@ export function igniteContext(context={},source){
 export function igniteFromPackets(packets,modifiers,context={},critical=false,multiplierOverride){
  const isMinion=context.tags?.includes('minion');
  let rate=0;
- for(const p of packets.filter(p=>p.type==='fire')){
+ const types=eligibleDamageTypes('ignite',modifiers,context);
+ for(const p of packets.filter(p=>types.includes(p.type))){
  const keys=[...new Set(['damage','damageOverTime','elementalDamage','burningDamage','igniteDamage',...p.history.map(t=>t+'Damage')])];
  const b=modifiers.breakdown(keys,context);
  const d=modifiers.breakdown(isMinion?['dotMultiplier']:['dotMultiplier','fireDotMultiplier'],context);

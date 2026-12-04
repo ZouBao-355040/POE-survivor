@@ -26,13 +26,15 @@ export function addHitLeech(player,shot,result,modifiers){
  for(const [resource,amount] of Object.entries(amounts)){
   const [key,max]=descriptor[resource],maximum=player[max];
   const cap=recoveryLimit(player,key),current=player[key]??0;
-  if(!(amount>0&&maximum>0&&current<cap))continue;
+  const retain=cfg[resource]?.retainAtFull??false;
+  if(!(amount>0&&maximum>0&&(current<cap||retain)))continue;
   const pool=new LeechPool(resource);
   pool.instances=[...(player.activeLeech?.[resource]??[])];
   const instantFraction=key==='life'&&player.rules?.vaalPact&&shot.hitKind==='melee'?1:Math.min(1,Math.max(0,cfg.instant??0));
-  const size=Math.min(amount,maximum*.1),instant=size*instantFraction;
+  const instanceCap=cfg[resource]?.instanceCap??.1;
+  const size=Math.min(amount,maximum*instanceCap),instant=size*instantFraction;
   if(instant>0)player[key]=Math.min(cap,current+instant);
-  if((player[key]??current)<cap)pool.add(size-instant,1,maximum,{instanceRate:.02*(cfg[resource]?.rate??1)});
+  if((player[key]??current)<cap||retain)pool.add(size-instant,1,maximum,{instanceCap,instanceRate:.02*(cfg[resource]?.rate??1)});
   else pool.instances=[];
   player.activeLeech={...player.activeLeech,[resource]:pool.instances};
  }
@@ -49,7 +51,7 @@ export function advancePlayerLeech(player,dt){
   pool.instances=pending.map(instance=>({...instance}));
   player[key]=pool.advance(dt,player[key]??0,maximum,{
    totalRate:(key==='energyShield'?.1:.2)*(cfg[key]?.cap??1)*(key==='energyShield'&&player.rules?.ghostReaver?2:1),
-   unreservedMaximum:recoveryLimit(player,key)
+   unreservedMaximum:recoveryLimit(player,key),retainAtFull:cfg[key]?.retainAtFull??false
   });
   if(pool.instances.length)next[key]=pool.instances;
  }
