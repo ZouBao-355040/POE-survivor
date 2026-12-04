@@ -88,3 +88,12 @@ export function pickFieldEntry(state,town,inventory,id){
  return {town:next,state:{...state,...(openingGem?{strand:{...state.strand,firstGem:true}}:{}),
   fieldDrops:state.fieldDrops.filter(d=>d!==entry)},entry};
 }
+
+export function nearbyExplorationChest(state){
+ if(state.zone!=='trial'||state.dead||state.paused)return null;
+ return state.lootChests?.find(c=>c.orb&&Math.hypot(c.x-state.player.x,c.y-state.player.y)<=2)??null;
+}
+export function openExplorationChest(state){
+ const chest=nearbyExplorationChest(state);
+ return chest?placeFieldLoot({...state,lootChests:state.lootChests.filter(c=>c!==chest)},chest,{orbs:[chest.orb]}):state;
+}

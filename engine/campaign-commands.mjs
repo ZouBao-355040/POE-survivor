@@ -97,7 +97,7 @@ export function practiceSkill(state,active,catalog){
  inventory.acquire(active);inventory.equip(active.id,'weapon',0);inventory.select(active.id);
  for(const support of catalog.filter(s=>s.kind==='support'&&compatible(active,s)))inventory.acquire(support);
  const enemies=[[6,0],[8,1.75],[8,-1.75]].map(([x,y],i)=>({id:'dummy-'+(i+1),x,y,life:2000,maximumLife:2000,evasion:0,defence:{},radius:.4,speed:0}));
- return {state:{...state,practice:true,zone:'practice',enemies},inventory};
+ return {state:{...state,practice:true,zone:'practice',encounter:null,fieldExploration:null,fieldCamera:null,fieldSleeping:[],player:{...state.player,x:0,y:0},enemies},inventory};
 }
 export function setCampaignPassive(state,id,option,{refund=false}={}){
  if(state.practice||refund&&state.zone!=='town')return null;

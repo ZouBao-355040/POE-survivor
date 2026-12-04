@@ -1,3 +1,4 @@
+import {fieldFloor,fieldCamera,followFieldCamera,partitionEnemies,constrainField} from './field-space.mjs';
 import {ailmentStats,defenceDuringAilments} from './elemental-ailments.mjs';
 import {ModifierStore,modifierSource} from './modifiers.mjs';
 import {defaultRandom} from './random.mjs';
@@ -26,6 +27,24 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
  if(state.paused||state.dead)return {...state,events:[]};
  combatEvents?.advance(dt);
  charges?.snapshot(state.time??0);
+ const layout=state.encounter?.layout;
+ const spatialField=state.zone==='beach'||state.zone==='practice'||state.encounter?.mode==='exploration';
+ const priorCamera=spatialField?(layout==='coast'?state.encounter.camera:state.fieldCamera)??fieldCamera(state):null;
+ let fieldSpatial,frozenCasts=[];
+ if(spatialField){
+  const previouslySleeping=layout==='coast'?state.encounter.sleeping:state.fieldSleeping;
+  const all=[...state.enemies,...(previouslySleeping??[])],now=state.time??0;
+  fieldSpatial=partitionEnemies(all,state.player,priorCamera,now);
+  const asleep=new Set(fieldSpatial.sleeping.map(enemy=>enemy.id));
+  const woke=new Map(all.filter(enemy=>enemy.sleepSince!==undefined&&!asleep.has(enemy.id)).map(enemy=>[enemy.id,now-enemy.sleepSince]));
+  const casts=[];
+  for(const cast of state.enemyCasts??[]){
+   if(asleep.has(cast.source))frozenCasts.push(cast);
+   else casts.push(woke.has(cast.source)?{...cast,impactAt:cast.impactAt+woke.get(cast.source)}:cast);
+  }
+  state={...state,enemies:fieldSpatial.active,enemyCasts:casts};
+  constrain??=((from,to,radius)=>constrainField(state,from,to,radius));
+ }
  let flasks=state.flasks;
  let player={...state.player},enemies=state.enemies.map(e=>({...e})),projectiles=[],events=[];
  let time=state.time??0,nextSpawn=state.nextSpawn??0,nextId=state.nextId??0;
@@ -278,5 +297,10 @@ export function stepWorld(state,dt,{direction={x:0,y:0},combatEvents,spawnInterv
   }
   events.push(...combatEvents.frame);
  }
- return {...state,...(state.zone&&state.encounter?.layout!=='coast'?{fieldExploration:recordFieldExploration(state.fieldExploration,player)}:{}),...wallet,...(flasks?{flasks}:{}),progression,dead:player.life<=0,player,enemies:enemies.filter(e=>e.life>0),projectiles,fields,...(enemyCasts.length||state.enemyCasts?{enemyCasts}:{}),...(enemyArrows.length||state.enemyArrows?{enemyArrows}:{}),time:time+dt,nextSpawn,nextId,cooldown,...(skillCooldowns?{skillCooldowns}:{}),events};
+ const camera=spatialField?followFieldCamera(state,player,priorCamera,dt):null;
+ const spatial=spatialField&&layout==='coast'?{encounter:{...state.encounter,sleeping:fieldSpatial.sleeping,camera}}:
+  spatialField?{fieldSleeping:fieldSpatial.sleeping,fieldCamera:camera,
+   fieldExploration:recordFieldExploration(state.fieldExploration,player,(x,y)=>fieldFloor(state,x,y))}:{};
+ enemyCasts.push(...frozenCasts);
+ return {...state,...spatial,...wallet,...(flasks?{flasks}:{}),progression,dead:player.life<=0,player,enemies:enemies.filter(e=>e.life>0),projectiles,fields,...(enemyCasts.length||state.enemyCasts?{enemyCasts}:{}),...(enemyArrows.length||state.enemyArrows?{enemyArrows}:{}),time:time+dt,nextSpawn,nextId,cooldown,...(skillCooldowns?{skillCooldowns}:{}),events};
 }
